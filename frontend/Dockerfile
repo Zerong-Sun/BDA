@@ -8,9 +8,9 @@ RUN npm ci
 COPY frontend .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine
-# Pick up patched Alpine packages (openssl, expat, libpng, libxml2, musl, etc.)
-# ahead of the next nginx:1.27-alpine image refresh, to keep the Trivy CVE gate green.
+FROM nginx/nginx-unprivileged:1.30.7-alpine
+# 1.30.7 fixes the Alpine nginx CVEs still present in 1.30.6-r1.
+# apk upgrade picks up later Alpine library patches before the next image refresh.
 USER root
 RUN apk update && apk upgrade --no-cache
 COPY nginx/frontend.conf /etc/nginx/conf.d/default.conf
