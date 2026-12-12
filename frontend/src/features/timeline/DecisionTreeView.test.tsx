@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../test/renderWithProviders'
 import { TimelineEntrySchema, type TimelineEntry } from '../../lib/schemas/timeline'
@@ -55,6 +55,35 @@ function goal(id: string, entryIds: string[] = []): ResearchGoal {
 }
 
 describe('DecisionTreeView', () => {
+  it('keeps the pending decision, next judgement and trigger above collapsed history', () => {
+    const pending = entry('review', { title: 'Choose the next validation step', tags: ['待审核'], caused_by_id: 'basis' })
+    const basis = entry('basis', { title: 'The batch review', entry_type: 'result' })
+    const past = entry('past', { title: 'Earlier branch decision' })
+    renderWithProviders(<DecisionTreeView
+      goals={[
+        goal('Historical work', ['past']),
+        {
+          ...goal('Current review', ['review']),
+          decision_contract: { next_decision: 'Confirm the review owner and the required evidence.' },
+        },
+      ]}
+      entries={[past, pending]}
+      allEntries={[past, pending, basis]}
+      actions={{ projectId: 'p1', onEdit: () => {} }}
+    />)
+    const focus = within(screen.getByRole('region', { name: 'Needs attention' }))
+    expect(focus.getByText('Choose the next validation step')).toBeVisible()
+    expect(focus.getByText('Confirm the review owner and the required evidence.')).toBeVisible()
+    expect(focus.getByRole('link', { name: 'The batch review' })).toHaveAttribute(
+      'href', '#/research?project=p1&tab=timeline&timeline_view=timeline&timeline_entry=basis',
+    )
+    expect(screen.getAllByText('Choose the next validation step')).toHaveLength(1)
+    const historicalBranch = screen.getByRole('button', { name: /Historical work/ })
+    expect(historicalBranch).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(historicalBranch)
+    expect(screen.getByText('Earlier branch decision')).toBeVisible()
+  })
+
   it('shows the decision number so the tree and DECISIONS.md can be read together', () => {
     renderWithProviders(
       <DecisionTreeView goals={[goal('g', ['d'])]} entries={[entry('d', { decision_ref: 'D105' })]} />,

@@ -101,7 +101,7 @@ CI 还有两道 grep，扫描范围是**运行时代码与部署配置**，不�
 - 已退役的运行时契约——`/api/v1`、`submit-to-compute`、`/jobs/.*/sync`、`experiment-results/upload`、`copilot/literature` 在 `frontend/src`、`backend_v2/app`、`docker-compose.yml`、`nginx/`、`backend_v2/helm` 中命中即失败；`docker.sock` 与 `sqlite:///` 在后四者中命中即失败。
 - 前端传输边界——`frontend/src` 里禁止出现 `apiRequest`，裸 `fetch(` 只允许出现在白名单文件（transport、SSE、预签名对象传输、结构 URL 加载与测试）中。
 
-每道门禁都有可本地运行的脚本或命令，见 `CLAUDE.md` 与 [脚本说明](../backend_v2/scripts/README.md)。
+每道门禁都有可本地运行的脚本或命令，见 [测试说明](../backend_v2/docs/testing.md)与 [脚本说明](../backend_v2/scripts/README.md)。
 
 ## 6. 本地栈
 
@@ -111,7 +111,7 @@ CI 还有两道 grep，扫描范围是**运行时代码与部署配置**，不�
 
 - **面向使用者、需要被检索到的**：写进 `docs/`，并在 [docs/README.md](README.md) 加索引项。活跃文档必须有唯一 H1 和五个元数据字段（状态、最后核验、权威范围、数据来源、替代关系），且不能有断链——否则文档清单门禁失败。
 - **贴着代码、给改这块代码的人看的**：写成该目录下的 `README.md`（如 `backend_v2/scripts/README.md`、`tools/README.md`），并从上一级 README 链过去。
-- **面向 agent 的仓库操作约定**：写进根 `CLAUDE.md`。
+- **面向 agent 的仓库操作约定**：写进根 [AGENTS.md](../AGENTS.md)。
 - **研究记录、运行证据、私有数据清单**：不写进本仓库，见 [数据目录](DATA_CATALOG.md)。
 
 ## 8. 退役的东西放哪儿

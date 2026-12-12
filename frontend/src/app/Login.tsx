@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen } from '@phosphor-icons/react'
+import { ArrowRightIcon, BookOpenIcon, TranslateIcon } from '@phosphor-icons/react'
 import { Alert, AlertDescription } from '@/components/reui/alert'
 import { Button } from '@/components/ui/Button'
 import { BigoBioLogo } from '@/components/ui/BigoBioLogo'
@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/Input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PasswordField } from '@/components/ui/PasswordField'
-import { WorkspacePortals } from '@/features/account/WorkspacePortals'
 import { PrivateAccessLinks } from '@/features/account/PrivateAccessLinks'
 import { loginApiV2AuthTokenPost, registerApiV2AuthRegisterPost, passwordResetApiV2AuthPasswordResetPost } from '@/lib/api/generated/sdk.gen'
 import '@/lib/api/generatedTransport'
@@ -17,7 +16,8 @@ import { useI18n } from '@/lib/i18n'
 import { useAppStore } from '@/lib/store/appStore'
 import { clearAuthenticatedBrowserState } from '@/lib/auth/browserSession'
 import { useAccountText } from '@/lib/auth/accountText'
-import { accountError, passwordProblem, safeReturnTo, useAuthConfig } from '@/lib/auth/account'
+import { accountError, passwordProblem, portalUrl, safeReturnTo, useAuthConfig } from '@/lib/auth/account'
+import './auth-visual.css'
 
 type Mode = 'login' | 'register' | 'reset'
 
@@ -28,6 +28,8 @@ function AuthPage({ mode }: { mode: Mode }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const queryClient = useQueryClient()
+  const pageRef = useRef<HTMLDivElement>(null)
+  const accessHeadingRef = useRef<HTMLHeadingElement>(null)
   const config = useAuthConfig()
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -42,6 +44,48 @@ function AuthPage({ mode }: { mode: Mode }) {
   const title = mode === 'login' ? t.signIn : mode === 'reset' ? t.recover : invitation ? t.invitedRegister : t.register
   const returnTo = safeReturnTo(params.get('returnTo'))
   const publicPortal = config.data?.deployment_kind === 'public'
+  const publicLink = portalUrl(config.data?.public_portal_url, 'public')
+  const accessTitle = config.isPending ? t.workspaceAccess : publicPortal ? t.publicTitle : title
+  const canRegister = Boolean(config.data && !closed)
+  const showModeLinks = mode === 'register' || (mode === 'login' && canRegister)
+
+  useEffect(() => {
+    const page = pageRef.current
+    const motion = window.matchMedia?.('(prefers-reduced-motion: no-preference)')
+    if (!page || !motion?.matches || document.hidden) return
+
+    const mountedAt = performance.now()
+    let disposed = false
+    let revert: (() => void) | undefined
+    const stopMotion = () => {
+      if (!motion.matches || document.hidden) revert?.()
+    }
+
+    void import('gsap').then(({ gsap }) => {
+      if (disposed || !motion.matches || document.hidden || page.contains(document.activeElement)) return
+      if (performance.now() - mountedAt > 200) return
+
+      const context = gsap.context(() => {
+        const specimen = page.querySelector<HTMLImageElement>('.auth-specimen-image')
+        const timeline = gsap.timeline({ defaults: { ease: 'power3.out' } })
+        if (specimen?.naturalWidth && specimen.getBoundingClientRect().top < window.innerHeight - 64) {
+          timeline.fromTo(specimen, { scale: 1.035 }, { scale: 1, duration: 0.8, clearProps: 'transform' }, 0)
+        }
+        timeline.fromTo('.auth-intro-line', { y: 8 }, { y: 0, duration: 0.48, stagger: 0.06, clearProps: 'transform' }, 0.04)
+        timeline.fromTo('.auth-intro-copy', { y: 4 }, { y: 0, duration: 0.38, clearProps: 'transform' }, 0.18)
+      }, page)
+      revert = () => context.revert()
+    }).catch(() => { /* The static layout remains available if the motion chunk cannot load. */ })
+
+    motion.addEventListener('change', stopMotion)
+    document.addEventListener('visibilitychange', stopMotion)
+    return () => {
+      disposed = true
+      motion.removeEventListener('change', stopMotion)
+      document.removeEventListener('visibilitychange', stopMotion)
+      revert?.()
+    }
+  }, [])
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -71,32 +115,55 @@ function AuthPage({ mode }: { mode: Mode }) {
     finally { setLoading(false) }
   }
 
-  return <main className="min-h-screen bg-background px-5 py-10 sm:px-10 lg:py-16" data-tour-id="auth-page">
-    <div className="mx-auto max-w-6xl">
-      <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-5">
+  return <div className="auth-page" data-tour-id="auth-page" ref={pageRef}>
+    <a href="#auth-title" className="auth-skip" onClick={event => {
+      event.preventDefault()
+      accessHeadingRef.current?.focus()
+    }}>{t.skipToAccess}</a>
+    <div className="auth-container">
+      <header className="auth-header">
         <BigoBioLogo className="bigobio-logo--login" />
-        <div className="flex shrink-0 flex-wrap items-center gap-4"><Button type="button" variant="ghost" onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}>{language === 'en' ? '中文' : 'English'}</Button><Link to="/guide" className="flex min-h-11 items-center gap-2 whitespace-nowrap text-sm text-muted-foreground hover:text-primary"><BookOpen aria-hidden="true" />{legacy.guide.nav.viewGuide}</Link></div>
+        <div className="auth-header-actions">
+          <Link to="/guide" className="auth-header-link" aria-label={legacy.guide.nav.viewGuide}>
+            <BookOpenIcon aria-hidden="true" /><span className="auth-guide-full">{legacy.guide.nav.viewGuide}</span><span className="auth-guide-short">{t.guideShort}</span>
+          </Link>
+          <Button type="button" variant="ghost" className="auth-language" onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}>
+            <TranslateIcon aria-hidden="true" /><span lang={language === 'en' ? 'zh' : 'en'}>{language === 'en' ? '中文' : 'English'}</span>
+          </Button>
+        </div>
       </header>
-      <div className="mt-10 grid items-start gap-10 lg:mt-20 lg:grid-cols-[1.1fr_1fr] lg:gap-20">
-        <section className="grid gap-6">
-          <p className="font-mono text-xs uppercase tracking-widest text-primary">{t.eyebrow}</p>
-          <h1 className="whitespace-pre-line text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{t.hero}</h1>
-          <p className="max-w-lg text-base leading-relaxed text-muted-foreground">{t.intro}</p>
-          <WorkspacePortals config={config.data} />
-          <Link to="/public" className="w-fit text-sm font-medium text-primary underline underline-offset-4">{t.browsePublic}</Link>
-          <p className="max-w-lg text-xs leading-relaxed text-muted-foreground">{t.isolation}</p>
-        </section>
-        <section className="w-full rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8" aria-labelledby="auth-title">
-          {config.data ? <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">{config.data.deployment_kind === 'public' ? 'Public' : 'Private'}</p> : null}
-          <h2 id="auth-title" className="text-2xl font-semibold">{publicPortal ? t.privateTitle : title}</h2>
-          {publicPortal ? <div className="mt-6"><PrivateAccessLinks config={config.data} /></div> : <>
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            <Link to={`/login?returnTo=${encodeURIComponent(returnTo)}`} aria-current={mode === 'login' ? 'page' : undefined} className={mode === 'login' ? 'font-medium text-primary' : 'text-muted-foreground'}>{t.signIn}</Link>
-            {config.data && !closed ? <Link to="/register" aria-current={mode === 'register' ? 'page' : undefined} className={mode === 'register' ? 'font-medium text-primary' : 'text-muted-foreground'}>{invitation ? t.invitedRegister : t.register}</Link> : null}
-          </div>
+      <main className="auth-grid" aria-labelledby="auth-intro-title" lang={language}>
+        <div className="auth-intro">
+          <p className="auth-eyebrow">{t.eyebrow}</p>
+          <h1 id="auth-intro-title" aria-label={t.hero.replace('\n', language === 'zh' ? '' : ' ')}>
+            {t.hero.split('\n').map(line => <span className="auth-intro-line" key={line} aria-hidden="true">{line}</span>)}
+          </h1>
+          <p className="auth-intro-copy">{t.intro}</p>
+        </div>
+        <section className="auth-access" aria-labelledby="auth-title">
+          {config.data?.deployment_kind === 'private' ? <p className="auth-realm">{language === 'zh' ? t.privateTitle : 'Private'}</p> : null}
+          <h2 id="auth-title" tabIndex={-1} ref={accessHeadingRef}>{accessTitle}</h2>
+          {config.isPending ? <p className="auth-access-description mt-4" role="status">{t.loadingAccess}</p> : publicPortal ? (
+            <div className="auth-public-access">
+              {config.data?.public_workspace_enabled === true ? <>
+                <p className="auth-access-description">{t.publicBody}</p>
+                <Button className="auth-submit" render={<Link to="/public" />}>
+                  <span>{t.openPublic}</span><ArrowRightIcon aria-hidden="true" />
+                </Button>
+              </> : <p className="auth-access-description">{t.publicUnavailable}</p>}
+              <section className="auth-private-access" aria-labelledby="auth-private-title">
+                <h3 id="auth-private-title">{t.privateTitle}</h3>
+                <PrivateAccessLinks config={config.data} />
+              </section>
+            </div>
+          ) : <>
+          {showModeLinks ? <div className="auth-mode-links">
+            <Link to={`/login?returnTo=${encodeURIComponent(returnTo)}`} aria-current={mode === 'login' ? 'page' : undefined}>{t.signIn}</Link>
+            {canRegister ? <Link to="/register" aria-current={mode === 'register' ? 'page' : undefined}>{invitation ? t.invitedRegister : t.register}</Link> : null}
+          </div> : null}
           {config.isError ? <Alert className="mt-5"><AlertDescription>{t.configError} <Button variant="link" type="button" className="underline" onClick={() => void config.refetch()}>{t.retry}</Button></AlertDescription></Alert> : null}
           {params.get('notice') === 'password-updated' && mode === 'login' ? <p role="status" className="mt-5 text-sm text-primary">{t.resetDone}</p> : null}
-          {mode === 'register' && closed ? <p role="status" className="mt-6 text-sm text-muted-foreground">{t.closed}</p> : <form onSubmit={handleSubmit} className="mt-6 grid gap-4">
+          {mode === 'register' && closed ? <p role="status" className="mt-6 text-sm text-muted-foreground">{t.closed}</p> : <form onSubmit={handleSubmit} className="auth-form">
             {error ? <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert> : null}
             {mode === 'reset' ? <p className="text-sm leading-relaxed text-muted-foreground">{t.recoveryHelp}</p> : <div className="grid gap-2">
               <Label htmlFor="login-username">{t.username}</Label>
@@ -112,14 +179,38 @@ function AuthPage({ mode }: { mode: Mode }) {
             </div> : null}
             <PasswordField id="login-password" label={mode === 'reset' ? t.newPassword : t.password} value={password} onChange={setPassword} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
             {mode !== 'login' ? <><p className="text-xs text-muted-foreground">{t.passwordHint}</p><PasswordField id="confirm-password" label={t.confirmPassword} value={confirmation} onChange={setConfirmation} /></> : null}
-            <Button type="submit" className="mt-2 w-full" disabled={loading || (mode === 'register' && (!config.data || closed))} aria-busy={loading}>{loading ? t.working : title}</Button>
-            <Link to={mode === 'login' ? '/reset-password' : '/login'} className="text-center text-sm text-muted-foreground hover:text-primary">{mode === 'login' ? t.forgot : t.back}</Link>
+            <Button type="submit" className="auth-submit" disabled={loading || (mode === 'register' && (!config.data || closed))} aria-busy={loading}>
+              <span>{loading ? t.working : title}</span><ArrowRightIcon aria-hidden="true" />
+            </Button>
+            <Link to={mode === 'login' ? '/reset-password' : '/login'} className="auth-recovery-link">{mode === 'login' ? t.forgot : t.back}</Link>
           </form>}
+          {publicLink ? <div className="auth-alternate">
+            <Link to="/public" className="auth-public-link">{t.browsePublic}<ArrowRightIcon aria-hidden="true" /></Link>
+          </div> : null}
           </>}
         </section>
-      </div>
+        <figure className="auth-specimen">
+          <div className="auth-specimen-media">
+            <img
+              className="auth-specimen-image"
+              src="/brand/molecular-specimen-800.webp"
+              srcSet="/brand/molecular-specimen-800.webp 800w, /brand/molecular-specimen-1440.webp 1440w"
+              sizes="(max-width: 680px) calc(100vw - 40px), (min-width: 1450px) 752px, 54vw"
+              width={800}
+              height={534}
+              alt={t.specimenAlt}
+              decoding="async"
+              fetchPriority="high"
+            />
+          </div>
+          <figcaption>{t.specimenCaption}</figcaption>
+        </figure>
+      </main>
+      <footer className="auth-footer">
+        <p>{t.isolation}</p>
+      </footer>
     </div>
-  </main>
+  </div>
 }
 
 export function LoginPage() { return <AuthPage key="login" mode="login" /> }

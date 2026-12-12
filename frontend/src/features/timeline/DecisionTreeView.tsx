@@ -1,5 +1,6 @@
 import { Disclosure } from '../../components/ui/Disclosure'
 import { createContext, useContext, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { StatusPill } from '../../components/ui/StatusPill'
 import { AttachToGoalButton } from '../research/AttachToGoalButton'
 import { Button } from '../../components/ui/Button'
@@ -10,12 +11,14 @@ import { useI18n } from '../../lib/i18n'
 import type { ResearchGoal } from '../../lib/api/researchGoals'
 import {
   evidenceLanes,
+  formatTimelineDate,
   isUnbound,
   provenanceRefs,
   type TimelineEntry,
 } from '../../lib/schemas/timeline'
 import {
   buildDecisionTree,
+  flattenGoalNodes,
   subtreeDecisionCount,
   type DecisionNode,
   type GoalNode,
@@ -32,21 +35,6 @@ interface TreeActions {
 }
 
 const TreeActionsContext = createContext<TreeActions | null>(null)
-
-/**
- * The decision tree: goals down the page, the judgements that closed off options hung
- * off them, and - the part that makes it a decision tree rather than a flowchart - the
- * branches that were rejected, with why.
- *
- * Three rules this view exists to enforce visually:
- *   1. a decision with no resolvable evidence is *marked*, not rendered as if it were
- *      settled (`isUnbound`);
- *   2. a refuted decision carries the strongest weight on the page, because a frozen
- *      negative result is the thing most likely to be re-opened by someone who cannot
- *      see why it was closed;
- *   3. a `both`-lane decision shows both lane marks, since the dry/wet join is the
- *      whole reason these live on one tree.
- */
 
 function outcomeTone(outcome: string): StatusTone {
   switch (outcome) {
@@ -115,7 +103,20 @@ function DecidedByMark({ entry }: { entry: TimelineEntry }) {
   )
 }
 
-function DecisionCard({ node }: { node: DecisionNode }) {
+function RecordLink({ entry, label }: { entry: TimelineEntry; label?: string }) {
+  const actions = useContext(TreeActionsContext)
+  if (actions?.projectId !== entry.project_id) return <span>{label ?? entry.title}</span>
+  const query = new URLSearchParams({
+    project: actions.projectId, tab: 'timeline', timeline_view: 'timeline', timeline_entry: entry.id,
+  })
+  return <Link to={`/research?${query}`} className="font-medium text-accent underline underline-offset-2">{label ?? entry.title}</Link>
+}
+
+function DecisionCard({ node, priority = false, nextDecision }: {
+  node: DecisionNode
+  priority?: boolean
+  nextDecision?: string
+}) {
   const setCopilotDraft = useAppStore((state) => state.setCopilotDraft)
   const setCopilotOpen = useAppStore((state) => state.setCopilotOpen)
   const actions = useContext(TreeActionsContext)
@@ -125,47 +126,111 @@ function DecisionCard({ node }: { node: DecisionNode }) {
   const entry = node.entry
   const refs = provenanceRefs(entry)
   const unbound = isUnbound(entry)
+  const platformRefs = new Set(refs
+    .filter((ref) => ref.kind !== 'external_refs')
+    .map((ref) => `${ref.kind}:${ref.value}`)).size
+  const linkedEvidence = priority ? platformRefs : refs.length
+  const cardActions = (<>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-auto px-0 py-0 text-[11px]"
+      onClick={() => {
+        setCopilotDraft(
+          buildDecisionCopilotPrompt(entry, {
+            intro: format(tl.copilotPromptIntro, { decision: entry.decision_ref || entry.title }),
+            evidenceRule: tl.copilotPromptEvidence,
+            output: tl.copilotPromptOutput,
+            evidenceLabel: tl.evidence,
+            outcomeHeading: tl.outcomeHeading,
+            outcomeLabel: tl.outcome[entry.outcome as keyof typeof tl.outcome] ?? entry.outcome,
+          }),
+        )
+        setCopilotOpen(true)
+      }}
+    >
+      {tl.askCopilot}
+    </Button>
+    {actions ? (
+      <>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-auto px-0 py-0 text-[11px]"
+          onClick={() => actions.onEdit(entry)}
+        >
+          {tl.editorEdit}
+        </Button>
+        <AttachToGoalButton
+          projectId={actions.projectId}
+          resourceType="timeline_entry"
+          resourceId={entry.id}
+        />
+      </>
+    ) : null}
+  </>)
 
   return (
     <li
-      className={`rounded-md border-l-4 bg-bg-app py-2 pl-3 pr-2 ${
-        entry.outcome === 'refuted' ? 'border-l-danger' : 'border-l-border-soft'
-      }`}
+      className={priority
+        ? 'min-w-0 rounded-md border border-border-soft border-l-4 border-l-warning bg-bg-app p-4'
+        : `min-w-0 rounded-md border-l-4 bg-bg-app py-2 pl-3 pr-2 ${entry.outcome === 'refuted' ? 'border-l-danger' : 'border-l-border-soft'}`}
     >
-      <div className="flex flex-wrap items-baseline gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <p className={`min-w-0 break-words font-semibold text-text-primary [overflow-wrap:anywhere] ${priority ? 'text-base' : 'text-sm'}`}>
+          {entry.title}
+        </p>
+        {priority ? <StatusPill label={tl.treePending} tone="amber" /> : (
+          <StatusPill
+            label={entry.entry_type === 'decision' ? tl.outcome[entry.outcome] : tl.type[entry.entry_type]}
+            tone={outcomeTone(entry.outcome)}
+          />
+        )}
+      </div>
+      {entry.summary ? <p className={`mt-1 break-words text-text-secondary [overflow-wrap:anywhere] ${priority ? 'text-sm' : 'text-xs'}`}>{entry.summary}</p> : null}
+      {priority && (nextDecision || node.cause) ? (
+        <dl className="mt-3 grid gap-2 border-t border-border-soft pt-3 text-xs sm:grid-cols-2">
+          {nextDecision ? <div className="min-w-0"><dt className="text-text-secondary">{tl.treeNextDecision}</dt><dd className="mt-1 break-words text-text-primary [overflow-wrap:anywhere]">{nextDecision}</dd></div> : null}
+          {node.cause ? <div className="min-w-0"><dt className="text-text-secondary">{tl.treeTrigger}</dt><dd className="mt-1 break-words [overflow-wrap:anywhere]"><RecordLink entry={node.cause} /></dd></div> : null}
+        </dl>
+      ) : null}
+
+      {!priority ? <div className="mt-2 flex flex-wrap items-baseline gap-2">
         {entry.decision_ref ? (
           <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-text-primary">
             {entry.decision_ref}
           </span>
         ) : null}
-        <StatusPill
-          label={tl.outcome[entry.outcome as keyof typeof tl.outcome] ?? entry.outcome}
-          tone={outcomeTone(entry.outcome)}
-        />
         <LaneMarks entry={entry} />
         <DecidedByMark entry={entry} />
         <time className="font-mono text-[11px] text-text-muted" dateTime={entry.occurred_at}>
-          {entry.occurred_at.slice(0, 10)}
+          {formatTimelineDate(entry.occurred_at)}
         </time>
-      </div>
-
-      <p className="mt-1 text-sm font-medium text-text-primary">{entry.title}</p>
-      {entry.summary ? <p className="mt-0.5 text-xs text-text-secondary">{entry.summary}</p> : null}
+      </div> : null}
 
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
-        {unbound ? (
+        {priority && !linkedEvidence ? (
+          <span className="rounded bg-warning-bg px-1.5 py-0.5 text-warning">
+            {refs.length ? tl.treeExternalOnly : tl.unbound}
+          </span>
+        ) : unbound ? (
           <span className="rounded bg-warning-bg px-1.5 py-0.5 text-warning" title={tl.unboundHelp}>
             {tl.unbound}
           </span>
-        ) : (
-          <span className="text-text-muted">{format(tl.evidenceCount, { count: String(refs.length) })}</span>
-        )}
-        {node.superseded.length ? (
+        ) : linkedEvidence > 0 ? (
+          <span className="text-text-muted">{format(priority ? tl.treeLinkedSources : tl.evidenceCount, { count: String(linkedEvidence) })}</span>
+        ) : null}
+        {priority && (entry.lane === 'wet' || entry.lane === 'both') && !evidenceLanes(entry).wet ? (
+          <span className="rounded bg-warning-bg px-1.5 py-0.5 text-warning" title={tl.laneEvidenceMismatchHelp}>{tl.laneEvidenceMismatch}</span>
+        ) : null}
+        {!priority && node.superseded.length ? (
           <span className="text-text-muted">
             {format(tl.supersedesCount, { count: String(node.superseded.length) })}
           </span>
         ) : null}
-        {entry.alternatives.length || node.superseded.length || entry.body || refs.length ? (
+        {priority || node.cause || entry.alternatives.length || node.superseded.length || entry.body || refs.length ? (
           <Button
             type="button"
             variant="ghost"
@@ -177,59 +242,18 @@ function DecisionCard({ node }: { node: DecisionNode }) {
             {open ? tl.hideDetail : tl.showDetail}
           </Button>
         ) : null}
-        {/* Same reasoning as the attach control below: the tree is the default view, so
-            "have the Bot explain this" has to be reachable from here. Not gated on
-            `actions` - asking for an explanation writes nothing, and the read-only
-            renderings (research panel, browser harness) are exactly where a reader is
-            most likely to ask. */}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-auto px-0 py-0 text-[11px]"
-          onClick={() => {
-            setCopilotDraft(
-              buildDecisionCopilotPrompt(entry, {
-                intro: format(tl.copilotPromptIntro, { decision: entry.decision_ref || entry.title }),
-                evidenceRule: tl.copilotPromptEvidence,
-                output: tl.copilotPromptOutput,
-                evidenceLabel: tl.evidence,
-                outcomeHeading: tl.outcomeHeading,
-                outcomeLabel: tl.outcome[entry.outcome as keyof typeof tl.outcome] ?? entry.outcome,
-              }),
-            )
-            setCopilotOpen(true)
-          }}
-        >
-          {tl.askCopilot}
-        </Button>
-        {actions ? (
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-auto px-0 py-0 text-[11px]"
-              onClick={() => actions.onEdit(entry)}
-            >
-              {tl.editorEdit}
-            </Button>
-            {/* The tree is the default view, so the control that moves a decision out of
-                "not attached to any goal" has to be reachable from here - offering it
-                only on the timeline tab would leave the fix one tab away from the
-                problem it fixes. */}
-            <AttachToGoalButton
-              projectId={actions.projectId}
-              resourceType="timeline_entry"
-              resourceId={entry.id}
-            />
-          </>
-        ) : null}
+        {!priority ? cardActions : null}
       </div>
 
       {open ? (
         <div className="mt-2 space-y-2">
-          {refs.length ? <div className="rounded-md border border-border-soft p-2"><p className="text-xs font-medium">{language === 'zh' ? '证据与来源' : 'Evidence and sources'}</p><ul className="mt-1 space-y-1 break-all text-xs">{refs.map((ref, index) => <li key={index}>{ref.kind}: {ref.value}</li>)}</ul></div> : null}
+          {priority ? <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+            {entry.decision_ref ? <span className="font-mono">{entry.decision_ref}</span> : null}
+            <time dateTime={entry.occurred_at}>{formatTimelineDate(entry.occurred_at)}</time>
+            <DecidedByMark entry={entry} />
+            {actions ? <RecordLink entry={entry} label={tl.treeOpenRecord} /> : null}
+          </div> : null}
+          {!priority && node.cause ? <p className="text-xs text-text-secondary">{tl.treeTrigger} · <RecordLink entry={node.cause} /></p> : null}
           {entry.alternatives.length ? (
             <div className="rounded-md border border-border-soft bg-surface-2 p-2">
               <p className="text-[11px] uppercase tracking-wide text-text-muted">{tl.alternatives}</p>
@@ -249,8 +273,7 @@ function DecisionCard({ node }: { node: DecisionNode }) {
             <ul className="space-y-1">
               {node.superseded.map((older) => (
                 <li key={older.id} className="text-xs text-text-muted">
-                  ↩ {older.decision_ref ? `${older.decision_ref} · ` : ''}
-                  {older.title}
+                  <RecordLink entry={older} label={older.decision_ref ? `${older.decision_ref} · ${older.title}` : older.title} />
                 </li>
               ))}
             </ul>
@@ -260,41 +283,71 @@ function DecisionCard({ node }: { node: DecisionNode }) {
               {entry.body}
             </div>
           ) : null}
+          {refs.length ? <Disclosure className="rounded-md border border-border-soft px-2" title={language === 'zh' ? '证据与来源' : 'Evidence and sources'}>
+            <ul className="space-y-1 break-all text-xs">{refs.map((ref, index) => {
+              const name = tl.provenanceKey[ref.kind as keyof typeof tl.provenanceKey] ?? ref.kind
+              return <li key={index}><span className="font-medium">{name}</span> · {ref.value}</li>
+            })}</ul>
+          </Disclosure> : null}
+          {priority ? <div className="flex flex-wrap items-center gap-2 text-xs">{cardActions}</div> : null}
         </div>
       ) : null}
     </li>
   )
 }
 
-function GoalBranch({ node }: { node: GoalNode }) {
+function branchNeedsReview(node: GoalNode, priorities: ReadonlySet<string>): boolean {
+  return flattenGoalNodes([node]).some((branch) => branch.decisions.some(({ entry }) => priorities.has(entry.id)))
+}
+
+function GoalBranch({ node, priorities, compact, openByDefault = false }: {
+  node: GoalNode
+  priorities: ReadonlySet<string>
+  compact: boolean
+  openByDefault?: boolean
+}) {
   const { t, format } = useI18n()
   const tl = t.timeline
   const count = subtreeDecisionCount(node)
+  const hasPriority = branchNeedsReview(node, priorities)
+  const records = node.decisions.filter(({ entry }) => !priorities.has(entry.id))
+  const decisions = records.filter(({ entry }) => entry.entry_type === 'decision')
+  const supporting = records.filter(({ entry }) => entry.entry_type !== 'decision')
+  const supportingList = supporting.length ? (
+    <ul className="space-y-1.5">
+      {supporting.map((record) => <DecisionCard key={record.entry.id} node={record} />)}
+    </ul>
+  ) : null
   return (
-    <li className="border-l border-border-soft pl-3" style={{ marginInlineStart: node.depth ? '1.25rem' : undefined }}>
-      <Disclosure defaultOpen className="rounded-md bg-surface-2 p-3 text-text-primary" title={
-      <span className="inline-flex flex-wrap items-baseline gap-2">
-        <span className="text-sm font-semibold">{node.goal.title}</span>
-        <StatusPill tone={node.goal.status === 'answered' ? 'green' : node.goal.status === 'open' ? 'amber' : 'neutral'}>
-          {t.research.goals.status[node.goal.status as 'open' | 'answered' | 'abandoned'] ?? node.goal.status}
+    <li className="min-w-0 border-s border-border-soft ps-2 sm:ps-3">
+      <Disclosure defaultOpen={!compact || hasPriority || openByDefault} className="rounded-md bg-surface-2 px-3 text-text-primary" title={
+      <span className="inline-flex min-w-0 flex-wrap items-baseline gap-2">
+        <span className="min-w-0 pe-1 text-sm font-semibold [overflow-wrap:anywhere]">{node.goal.title}</span>
+        {hasPriority ? <StatusPill tone="amber">{tl.treePending}</StatusPill> : null}
+        {node.goal.status !== 'open' ? <StatusPill tone={node.goal.status === 'answered' ? 'green' : 'neutral'}>
+          {t.research.goals.status[node.goal.status as 'answered' | 'abandoned'] ?? node.goal.status}
         </StatusPill>
-        <span className="text-[11px] text-text-muted">
-          {format(tl.decisionCount, { count: String(count) })}
-        </span>
+        : null}
+        {count ? <span className="text-[11px] text-text-muted">
+          {format(tl.entryCount, { count: String(count) })}
+        </span> : null}
       </span>
       }>
-      {node.goal.detail ? <p className="my-2 text-xs text-text-secondary">{node.goal.detail}</p> : null}
-      {node.decisions.length ? (
-        <ul className="mt-1.5 space-y-1.5 pl-2">
-          {node.decisions.map((decision) => (
+      {node.goal.detail ? <p className="my-2 break-words text-xs text-text-secondary [overflow-wrap:anywhere]">{node.goal.detail}</p> : null}
+      {decisions.length ? (
+        <ul className="mt-1.5 space-y-1.5">
+          {decisions.map((decision) => (
             <DecisionCard key={decision.entry.id} node={decision} />
           ))}
         </ul>
       ) : null}
+      {compact && supporting.length > 3
+        ? <Disclosure className="mt-2 rounded border border-border-soft px-2" title={format(tl.treeSupportingRecords, { count: String(supporting.length) })}>{supportingList}</Disclosure>
+        : supportingList}
       {node.children.length ? (
         <ul className="mt-2 space-y-3">
           {node.children.map((child) => (
-            <GoalBranch key={child.goal.id} node={child} />
+            <GoalBranch key={child.goal.id} node={child} priorities={priorities} compact={compact} />
           ))}
         </ul>
       ) : null}
@@ -306,39 +359,73 @@ function GoalBranch({ node }: { node: GoalNode }) {
 interface DecisionTreeViewProps {
   goals: ResearchGoal[]
   entries: TimelineEntry[]
+  allEntries?: TimelineEntry[]
   /** Omit to render the tree read-only. */
   actions?: TreeActions
 }
 
-export function DecisionTreeView({ goals, entries, actions }: DecisionTreeViewProps) {
-  const { t } = useI18n()
+export function DecisionTreeView({ goals, entries, allEntries = entries, actions }: DecisionTreeViewProps) {
+  const { t, format } = useI18n()
   const tl = t.timeline
-  const tree = useMemo(() => buildDecisionTree(goals, entries), [goals, entries])
+  const tree = useMemo(() => buildDecisionTree(goals, entries, allEntries), [goals, entries, allEntries])
 
-  if (!tree.roots.length && !tree.unattached.length) {
+  if (!tree.roots.length && !tree.unattached.length && !tree.priority.length) {
     return <p className="text-sm text-text-secondary">{tl.treeEmpty}</p>
   }
+
+  const priorities = new Set(tree.priority.map(({ entry }) => entry.id))
+  const compact = priorities.size > 0 || tree.roots.length > 3 || entries.length > 8
+  const roots = tree.roots
+    .map((node) => ({ node, hasReview: branchNeedsReview(node, priorities) }))
+    .sort((a, b) => Number(b.hasReview) - Number(a.hasReview))
+  const loose = tree.unattached.filter(({ entry }) => !priorities.has(entry.id))
+  const nextDecisions = new Map<string, Set<string>>()
+  for (const { goal, decisions } of flattenGoalNodes(tree.roots)) {
+    const next = goal.status === 'open' ? goal.decision_contract?.next_decision?.trim() : ''
+    if (!next) continue
+    for (const { entry } of decisions) {
+      if (!priorities.has(entry.id)) continue
+      const options = nextDecisions.get(entry.id) ?? new Set<string>()
+      options.add(next)
+      nextDecisions.set(entry.id, options)
+    }
+  }
+  const priorityCard = (node: DecisionNode) => {
+    const options = nextDecisions.get(node.entry.id)
+    return <DecisionCard key={node.entry.id} node={node} priority nextDecision={options?.size === 1 ? [...options][0] : undefined} />
+  }
+  const looseList = <ul className="space-y-1.5">{loose.map((node) => <DecisionCard key={node.entry.id} node={node} />)}</ul>
 
   return (
     <TreeActionsContext.Provider value={actions ?? null}>
     <div className="space-y-5">
-      {tree.roots.length ? (
-        <ul className="space-y-4">
-          {tree.roots.map((node) => (
-            <GoalBranch key={node.goal.id} node={node} />
+      {tree.priority.length ? (
+        <section aria-label={tl.treePriority} className="space-y-2">
+          <h3 className="text-sm font-semibold text-text-primary">{tl.treePriority}</h3>
+          <ul className="space-y-2">{tree.priority.slice(0, 3).map(priorityCard)}</ul>
+          {tree.priority.length > 3 ? (
+            <Disclosure className="rounded border border-border-soft px-3" title={format(tl.treeMorePending, { count: String(tree.priority.length - 3) })}>
+              <ul className="space-y-2">{tree.priority.slice(3).map(priorityCard)}</ul>
+            </Disclosure>
+          ) : null}
+        </section>
+      ) : null}
+      {roots.length ? (
+        <section aria-label={tl.treeBranches} className="space-y-2">
+        <h3 className="text-sm font-semibold text-text-primary">{tl.treeBranches}</h3>
+        <ul className="space-y-2">
+          {roots.map(({ node }, index) => (
+            <GoalBranch key={node.goal.id} node={node} priorities={priorities} compact={compact} openByDefault={!priorities.size && index === 0} />
           ))}
         </ul>
+        </section>
       ) : null}
 
-      {tree.unattached.length ? (
+      {loose.length ? (
         <section>
-          <h3 className="mb-1 text-xs uppercase tracking-wide text-text-muted">{tl.unattached}</h3>
-          <p className="mb-2 text-xs text-text-secondary">{tl.unattachedHelp}</p>
-          <ul className="space-y-1.5">
-            {tree.unattached.map((decision) => (
-              <DecisionCard key={decision.entry.id} node={decision} />
-            ))}
-          </ul>
+          {compact && loose.length > 3
+            ? <Disclosure className="rounded border border-border-soft px-3" title={`${tl.unattached} · ${format(tl.entryCount, { count: String(loose.length) })}`}>{looseList}</Disclosure>
+            : <><h3 className="mb-1 text-xs text-text-muted">{tl.unattached}</h3><p className="mb-2 text-xs text-text-secondary">{tl.unattachedHelp}</p>{looseList}</>}
         </section>
       ) : null}
     </div>

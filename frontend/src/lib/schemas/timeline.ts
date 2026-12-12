@@ -103,6 +103,16 @@ export const TimelineEntryPageSchema = z.object({
 
 export type TimelineEntryPage = z.infer<typeof TimelineEntryPageSchema>
 
+const localDate = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+const localTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+export function formatTimelineDate(value: string, withTime = false): string {
+  const time = new Date(value)
+  if (!Number.isFinite(time.getTime())) return value
+  const day = localDate.format(time)
+  return withTime ? `${day} ${localTime.format(time)}` : day
+}
+
 /** Flatten `provenance` into a display list. The backend stores identifiers by kind;
  *  the UI wants one labelled list, and callers should not each re-derive it. */
 export function provenanceRefs(entry: TimelineEntry): Array<{ kind: string; value: string }> {

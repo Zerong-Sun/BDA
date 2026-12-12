@@ -1,6 +1,6 @@
 # Security requirements for BDA changes
 
-Read `CLAUDE.md` for architecture and commands and `docs/SECURITY_ENGINEERING.md`
+Read [CLAUDE.md](CLAUDE.md) for architecture and commands and [docs/SECURITY_ENGINEERING.md](docs/SECURITY_ENGINEERING.md)
 for the security contract. These requirements apply to API routes, services,
 workers, migrations, scripts, UI state and release packaging.
 

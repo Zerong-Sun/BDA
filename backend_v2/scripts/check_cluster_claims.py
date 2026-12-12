@@ -23,9 +23,8 @@ Three checks, over every ``#BSUB``-bearing script literal these generators emit:
    requests none must assert on ``CUDA_VISIBLE_DEVICES``, which LSF sets for jobs it gives
    a GPU to. This is the check that would have caught the seven hours.
 2. **Cores, span and threads must agree.** ``-n N`` must equal ``span[ptile=N]`` and any
-   thread count the stage exports. CLAUDE.md states this rule and
-   ``check_plugin_cpu_declarations.py`` enforces it for the plugin registry; the research
-   generators were never covered.
+   thread count the stage exports. The plugin registry enforces the same rule
+   through ``check_plugin_cpu_declarations.py``.
 3. **A loop over staged inputs must count its product.** A stage that iterates
    ``dir/*.json`` must compare a count against an expected number. This is what stands
    between the pipeline and a silently wrong directory - macOS ``tar`` writes ``._name``

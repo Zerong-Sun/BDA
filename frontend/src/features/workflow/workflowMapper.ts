@@ -117,6 +117,10 @@ export function footerFromMetrics(node: WorkflowNode): string {
   // truth is 'cannot start until someone registers AlphaFold-Multimer'.
   const missing = missingPlugins(node)
   if (missing.length > 0) return `Needs plugin: ${missing.join(', ')}`
+  // An archived route can name the rule, the judgment and the parameters that
+  // actually decided the round. That line is the card; generic counts stay behind it.
+  const summary = node.parameters.card_summary
+  if (typeof summary === 'string' && summary.trim()) return summary.trim()
   const metrics = typeof node.parameters.metrics === 'object' && node.parameters.metrics
     ? node.parameters.metrics as Record<string, unknown>
     : {}

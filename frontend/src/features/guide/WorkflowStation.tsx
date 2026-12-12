@@ -1,4 +1,3 @@
-import clsx from 'clsx'
 import { forwardRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { IconTile } from '@/components/reui/icon-tile'
@@ -13,12 +12,10 @@ import { useI18n } from '../../lib/i18n'
 interface WorkflowStationProps {
   station: WorkflowStationData
   isActive: boolean
-  isPast: boolean
-  index: number
 }
 
 export const WorkflowStation = forwardRef<HTMLElement, WorkflowStationProps>(function WorkflowStation(
-  { station, isActive, isPast, index },
+  { station, isActive },
   ref,
 ) {
   const { language } = useI18n()
@@ -49,68 +46,21 @@ export const WorkflowStation = forwardRef<HTMLElement, WorkflowStationProps>(fun
       id={`guide-station-${station.id}`}
       data-step={station.stepNumber}
       data-active={isActive}
-      className={clsx(
-        'guide-station relative scroll-mt-28',
-        'transition-colors duration-200 ease-out',
-        'motion-reduce:transition-none motion-reduce:transform-none',
-        isActive
-          ? 'guide-station-active z-20'
-          : isPast ? 'z-10' : 'z-0',
-      )}
+      className="guide-station"
       aria-current={isActive ? 'step' : undefined}
     >
-      {/* Isometric building accent */}
-      <div
-        className={clsx(
-          'pointer-events-none absolute -right-2 -top-2 h-16 w-16 opacity-40 transition-opacity duration-700',
-          isActive ? 'opacity-70' : 'opacity-20',
-        )}
-        aria-hidden="true"
-      >
-        <div className="guide-building-block h-full w-full" />
-      </div>
-
-      <AppFrame
-        className={isActive ? 'ring-1 ring-accent' : undefined}
-        panelClassName="relative p-5 sm:p-6 md:p-8"
-      >
+      <AppFrame panelClassName="guide-station-panel">
         <header className="mb-5 flex flex-wrap items-start gap-4">
-          <IconTile variant={isActive ? 'soft' : 'frame'} size="lg" className={isActive ? 'text-accent' : undefined}>
-            <Icon
-              className={clsx('h-5 w-5 transition-colors', isActive ? 'text-accent' : 'text-text-muted')}
-              aria-hidden="true"
-            />
+          <IconTile variant="frame" size="lg" className="guide-station-icon">
+            <Icon className="h-5 w-5" aria-hidden="true" />
           </IconTile>
 
           <div className="min-w-0 flex-1">
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <span
-                className={clsx(
-                  'inline-flex rounded-full px-2.5 py-0.5 font-mono text-fine font-semibold uppercase tracking-wider',
-                  isActive
-                    ? 'border border-accent-border bg-accent-bg text-accent'
-                    : 'border border-border-soft bg-surface-2 text-text-muted',
-                )}
-              >
-                {language === 'zh' ? `第 ${station.stepNumber} 步` : `Step ${station.stepNumber}`}
-              </span>
-            </div>
-            <h3
-              className={clsx(
-                'text-lg font-semibold leading-snug transition-colors sm:text-xl',
-                isActive ? 'text-text-primary' : 'text-text-secondary',
-              )}
-            >
-              {station.title}
-            </h3>
+            <p className="guide-kicker guide-step-number">
+              {language === 'zh' ? `第 ${station.stepNumber} 步` : `Step ${station.stepNumber}`}
+            </p>
+            <h3 tabIndex={-1}>{station.title}</h3>
           </div>
-
-          <span
-            className="hidden font-mono text-4xl font-light tabular-nums text-accent/15 md:block"
-            aria-hidden="true"
-          >
-            {String(index + 1).padStart(2, '0')}
-          </span>
         </header>
 
         <p className="mb-6 text-sm leading-relaxed text-text-secondary sm:text-base">{station.beginnerExplanation}</p>
@@ -119,12 +69,12 @@ export const WorkflowStation = forwardRef<HTMLElement, WorkflowStationProps>(fun
           <StepFlow station={station} active={isActive} />
         </div>
 
-        <Disclosure className="rounded-lg border border-border-soft px-4"
+        <Disclosure className="guide-station-disclosure border border-border-soft px-4"
           title={language === 'zh' ? '输入、输出和检查项' : 'Inputs, outputs and checks'}>
           <StepDetailPanel station={station} isActive={isActive} />
         </Disclosure>
         {destination && sessionStorage.getItem('bda_token') ? <Button nativeButton={false}
-          render={<Link to={destinationPath} />} variant="outline" className="mt-4 h-auto min-h-9 whitespace-normal">
+          render={<Link to={destinationPath} />} variant="outline" className="mt-4 h-auto min-h-11 whitespace-normal">
           {destination[language === 'zh' ? 2 : 1]}
         </Button> : null}
       </AppFrame>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { listAllTimeline } from '../../lib/api/timeline'
@@ -7,6 +7,7 @@ import {
   TIMELINE_ENTRY_TYPES,
   TIMELINE_LANES,
   TIMELINE_OUTCOMES,
+  formatTimelineDate,
   groupByPhase,
   isUnbound,
   openQuestions,
@@ -119,7 +120,7 @@ function EntryCard({
     <li ref={card} tabIndex={selected ? -1 : undefined} aria-current={selected ? 'true' : undefined} className={`relative min-w-0 [overflow-wrap:anywhere] border-l-4 ${outcomeRule(entry.outcome)} bg-bg-app pl-4 pr-3 py-3 rounded-r-md ${selected ? 'ring-2 ring-primary' : ''}`}>
       <div className="flex flex-wrap items-baseline gap-2">
         <time className="font-mono text-xs text-text-secondary" dateTime={entry.occurred_at}>
-          {entry.occurred_at.slice(0, 16).replace('T', ' ')}
+          {formatTimelineDate(entry.occurred_at, true)}
         </time>
         {entry.decision_ref ? (
           <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-text-primary">
@@ -276,6 +277,9 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
   const [entryType, setEntryType] = useState('')
   const [outcome, setOutcome] = useState('')
   const [lane, setLane] = useState('')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersId = useId()
+  const activeFilterCount = [phase, entryType, outcome, lane].filter(Boolean).length
   // `null` means the editor is closed; `{}` opens it for a new entry, and an entry
   // opens it for that row. One editor at a time, so two half-written records cannot
   // both claim the same decision number.
@@ -296,7 +300,8 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
     enabled: view === 'tree',
   })
 
-  const entries = useMemo(() => query.data ?? [], [query.data])
+  const entries = useMemo(() => query.data?.filter((entry) => entry.project_id === projectId) ?? [], [projectId, query.data])
+  const goals = useMemo(() => goalsQuery.data?.filter((goal) => goal.project_id === projectId) ?? [], [projectId, goalsQuery.data])
   const missingLinkedRecord = selectedEntryId && !entries.some((entry) => entry.id === selectedEntryId)
     ? <p role="status" className="mb-3 text-sm text-text-secondary">{language === 'zh' ? '此项目中未找到所链接的记录。你仍可浏览项目记录或新建记录。' : 'The linked record was not found in this project. You can still browse or create project records.'}</p>
     : null
@@ -322,7 +327,10 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
   )
 
   const grouped = useMemo(() => groupByPhase(visible), [visible])
-  const open = useMemo(() => openQuestions(visible), [visible])
+  const open = useMemo(() => {
+    const visibleIds = new Set(visible.map((entry) => entry.id))
+    return openQuestions(entries).filter((entry) => visibleIds.has(entry.id))
+  }, [entries, visible])
 
   if (query.isLoading) {
     // Skeletons rather than the word "loading", which is what every other page in the
@@ -413,7 +421,8 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
       ) : null}
       {missingLinkedRecord}
 
-      <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label={tl.title}>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label={tl.title}>
         {VIEWS.map((value) => (
           <Button
             key={value}
@@ -428,7 +437,15 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
           </Button>
         ))}
       </div>
+      {view === 'tree' ? (
+        <Button type="button" variant={activeFilterCount ? 'secondary' : 'ghost'} size="sm"
+          aria-expanded={filtersOpen} aria-controls={filtersId} onClick={() => setFiltersOpen((value) => !value)}>
+          {activeFilterCount ? format(tl.treeFiltersActive, { count: activeFilterCount }) : tl.treeFilters}
+        </Button>
+      ) : null}
+      </div>
 
+      <div id={filtersId} hidden={view === 'tree' && !filtersOpen}>
       <div className="mb-4 flex flex-wrap gap-2">
         <Select value={lane || ALL} onValueChange={(value) => setLane(value === ALL ? '' : (value ?? ''))}>
           <SelectTrigger aria-label={tl.allLanes} className="min-w-36">
@@ -491,6 +508,7 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
           </SelectContent>
         </Select>
       </div>
+      </div>
 
       {!visible.length ? (
         <div className="space-y-2">
@@ -510,8 +528,9 @@ function ProjectTimelineContent({ projectId, hasPrompt = false }: ProjectTimelin
           // page: every decision then shows under "not attached to any goal", which is
           // the truth about what is known right now.
           <DecisionTreeView
-            goals={goalsQuery.data ?? []}
+            goals={goals}
             entries={visible}
+            allEntries={entries}
             actions={{ projectId, onEdit: (value) => setEditing({ entry: value }) }}
           />
         )

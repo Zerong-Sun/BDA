@@ -37,6 +37,29 @@ def test_category_separates_active_history_and_drafts(tmp_path: Path, monkeypatc
     assert inventory.category(tmp_path / "docs/plans/plan.md") == "draft"
 
 
+def test_root_guide_rejects_a_missing_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    index = docs / "README.md"
+    catalog = docs / "DATA_CATALOG.md"
+    metadata = "\n".join(f"{field} Test" for field in inventory.METADATA_FIELDS)
+    index.write_text(f"# Docs\n{metadata}\n[Catalog](DATA_CATALOG.md)\n", encoding="utf-8")
+    catalog.write_text(f"# Catalog\n{metadata}\n", encoding="utf-8")
+    monkeypatch.setattr(inventory, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(inventory, "DOCS_ROOT", docs)
+    monkeypatch.setattr(inventory, "INDEX", index)
+    monkeypatch.setattr(inventory, "data_root", lambda: tmp_path / "unused-data")
+    monkeypatch.setattr(inventory, "load_data_index", lambda: (None, []))
+    monkeypatch.setattr(inventory, "load_known_missing", set)
+
+    guide = tmp_path / "AGENTS.md"
+    guide.write_text("[Catalog](docs/DATA_CATALOG.md)\n[Guide](CLAUDE.md)\n", encoding="utf-8")
+    assert inventory.main() == 1
+
+    (tmp_path / "CLAUDE.md").write_text("# Local commands\n", encoding="utf-8")
+    assert inventory.main() == 0
+
+
 def test_dated_archive_payloads_match_their_preservation_manifests():
     """A rename merge must not silently rewrite a checksummed historical document."""
     import hashlib

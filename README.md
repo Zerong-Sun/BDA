@@ -1,18 +1,18 @@
 # BDA Workbench
 
+> **BDA Workbench** is a project workspace for protein design teams. Run computational design workflows, compare candidates, and link experimental results to the corresponding candidates.
+
+**BDA 是面向蛋白质工程团队的蛋白质设计工作台。** 计算设计人员可以在项目中定义目标、运行设计工作流和比较候选。实验协作者可以登记测量结果，并将它们关联到对应的候选。
+
+团队复盘时可以从候选回查它关联的设计输入、工作流版本、计算产物和实验记录，再记录哪些候选值得继续验证，以及下一轮要解决什么问题。文献和结构资料用于解释设计依据，计算预测与实验测量各自保留来源。
+
+## 当前版本与验证范围
+
 **Security upgrade candidate:** [Project isolation, API and cluster hardening](docs/SECURITY_UPGRADE_2026-10-25.md). Upgrade requires explicit LLM origin approval and the deployment checks in the release notes.
 
 **2.6 release candidate:** [Install and upgrade Iteravia RC3](docs/RELEASE_2_6_RC3.md). RC3 opens the full Public workspace without an account, separates Private registration and team access, strengthens literature evidence and Bot reading contracts, and completes reviewed structure-to-experiment workflows. [Project learning](docs/LEARNING_V26.md) includes versioned assay/goal contracts, validated CSV ingestion, model validation and rollback, constrained batch decisions, experimental handoffs and result feedback, sourced learning records, and portable delivery packages. Synthetic software acceptance does not establish prospective experimental benefit; real two-round validation and operational release gates remain open.
 
-> **BDA Workbench** is an open, traceable workspace for computational protein-design research. The public alpha combines project evidence, workflow specifications, asynchronous operations, artifacts, experiments, and reviewable AI assistance in one versioned system. Its bundled `pd1-demo-v1` dataset is synthetic demonstration material; the current release is a reproducible staging baseline rather than a production deployment or a source of scientific conclusions.
-
-BDA Workbench 面向计算蛋白设计中“证据、设计、计算、实验和决策分散在不同工具里”的问题。分散的记录使研究者难以回答三个基本问题：某个候选为何产生、它由哪些输入和软件版本生成，以及后续结论能否被独立复核。
-
-现有工作流工具通常擅长编排节点，却不能同时保存文献证据、项目权限、人工决策和实验反馈；通用对话助手能够生成建议，却往往缺少项目边界、预算约束和可恢复的执行状态。因此，仅增加一个流程编辑器或聊天入口，不能建立可审计的研发闭环。
-
-BDA 将项目作为权限与追溯边界，把研究证据、版本化工作流、异步计算、制品谱系、候选和实验记录放入同一模块化单体。平台使用 PostgreSQL 保存业务事实，使用 MinIO 保存计算制品，使用 Redis/Celery 传递异步工作；Copilot 与 Autopilot 只能通过受限、可审计的服务接口参与这一过程。
-
-当前公开 alpha 已通过后端、前端、浏览器、迁移和公开数据检查，并提供可重复导入的 PD1 演示包。该验证证明的是软件基线可测试、演示数据可追溯和关键状态约束可执行，不证明真实模型性能、实验有效性或生产基础设施已经验收。
+公开 alpha 提供可复现的软件验证基线和可重复导入的 PD1 演示包。演示使用合成候选和指标。真实模型表现、实际实验效果和生产基础设施需分别验收。
 
 本轮跨模块升级与明确尚未接入的方案见[全平台能力升级账本](docs/PLATFORM_CAPABILITY_UPGRADE.md)。
 

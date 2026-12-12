@@ -15,8 +15,10 @@ retired v1 runtime, which survives only as migration tooling.
 - `platform`: liveness/readiness and operational endpoints.
 
 Routes call services; services own transactions and domain rules; repositories
-perform persistence only. PostgreSQL is the business system of record, Redis is
-only the Celery transport, and MinIO is the authoritative file store.
+perform persistence only. Cross-domain writes go through the owning service or
+an outbox event. Copilot orchestrates those services. PostgreSQL is the business
+system of record, Redis is the Celery transport, and MinIO is the authoritative
+file store.
 
 ## Compute lifecycle
 

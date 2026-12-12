@@ -6,6 +6,7 @@ import { server } from '../test/mocks/handlers'
 import { useAppStore } from '../lib/store/appStore'
 import { LoginPage, RegisterPage, ResetPasswordPage } from './Login'
 import { AccountPage } from './Account'
+import { GuidePage } from './Guide'
 import { portalLoginUrl, portalUrl, safeReturnTo } from '../lib/auth/account'
 
 const config = { deployment_kind: 'private', registration_mode: 'open', realm: 'private', public_portal_url: 'http://localhost:5176', private_portal_url: 'http://localhost:5177' }
@@ -19,7 +20,7 @@ describe('account access', () => {
     let body: unknown
     server.use(http.get('*/api/v2/auth/config', () => HttpResponse.json(config)), http.post('*/api/v2/auth/register', async ({ request }) => { body = await request.json(); return HttpResponse.json({ access_token: 'new-access', user }) }))
     renderWithProviders(<RegisterPage />)
-    await screen.findByRole('link', { name: /Private workspace/ })
+    await screen.findByRole('checkbox', { name: 'I have an invitation to an existing team' })
     field('Username', 'alice'); field('Display name', 'Alice'); passwords()
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => expect(sessionStorage.getItem('bda_token')).toBe('new-access'))
@@ -52,14 +53,24 @@ describe('account access', () => {
 
   it.each([LoginPage, RegisterPage])('routes Public account entry to Private and offers anonymous browsing', async Page => {
     const submit = vi.fn(() => HttpResponse.json({}))
-    server.use(http.get('*/api/v2/auth/config', () => HttpResponse.json({ ...config, deployment_kind: 'public', registration_mode: 'closed' })), http.post('*/api/v2/auth/register', submit))
+    server.use(http.get('*/api/v2/auth/config', () => HttpResponse.json({ ...config, deployment_kind: 'public', registration_mode: 'closed', public_workspace_enabled: true })), http.post('*/api/v2/auth/register', submit))
     renderWithProviders(<Page />)
+    expect(document.querySelector('form')).toBeNull()
     expect(await screen.findByRole('link', { name: 'Create a Private account' })).toHaveAttribute('href', 'http://localhost:5177/#/register')
     expect(screen.getByRole('link', { name: 'Sign in to Private' })).toHaveAttribute('href', 'http://localhost:5177/#/login')
-    expect(screen.getByRole('link', { name: 'View Public without an account' })).toHaveAttribute('href', '#/public')
+    expect(screen.getByRole('link', { name: 'Open public workspace' })).toHaveAttribute('href', '#/public')
+    expect(document.querySelectorAll('a[href="#/public"]')).toHaveLength(1)
     expect(document.querySelector('form')).toBeNull()
     expect(submit).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('bda_token')).toBeNull()
+  })
+
+  it('shows private access when anonymous browsing has not been configured', async () => {
+    server.use(http.get('*/api/v2/auth/config', () => HttpResponse.json({ ...config, deployment_kind: 'public', public_workspace_enabled: false })))
+    renderWithProviders(<LoginPage />)
+    expect(await screen.findByText('Public browsing is unavailable on this deployment.')).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Open public workspace' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign in to Private' })).toHaveAttribute('href', 'http://localhost:5177/#/login')
   })
 
   it('shows closed registration and disables registration when config is unavailable', async () => {
@@ -86,9 +97,9 @@ describe('account access', () => {
 
   it('recovers via a manually entered code without promising an email', async () => {
     let body: unknown
-    server.use(http.post('*/api/v2/auth/password/reset', async ({ request }) => { body = await request.json(); return new HttpResponse(null, { status: 204 }) }))
+    server.use(http.get('*/api/v2/auth/config', () => HttpResponse.json(config)), http.post('*/api/v2/auth/password/reset', async ({ request }) => { body = await request.json(); return new HttpResponse(null, { status: 204 }) }))
     renderWithProviders(<ResetPasswordPage />)
-    expect(screen.getByText(/does not send recovery emails/)).toBeVisible()
+    expect(await screen.findByText(/does not send recovery emails/)).toBeVisible()
     field('Recovery code', 'synthetic-one-use-code'); field('New password', 'Updated-pass-123'); field('Confirm password', 'Updated-pass-123')
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => expect(window.location.hash).toBe('#/login?notice=password-updated'))
@@ -120,6 +131,15 @@ describe('account access', () => {
 })
 
 describe('portal navigation', () => {
+  it('returns a visitor from the guide to the selected public project without sign-in', async () => {
+    window.location.hash = '#/guide?project=project-demo'
+    server.use(http.get('*/api/v2/auth/config', () => HttpResponse.json({ ...config, deployment_kind: 'public', public_workspace_enabled: true })))
+    renderWithProviders(<GuidePage />)
+    expect(await screen.findByRole('link', { name: 'Back to projects' })).toHaveAttribute('href', '#/projects?project=project-demo')
+    expect(screen.getByRole('link', { name: 'Open projects' })).toHaveAttribute('href', '#/projects?project=project-demo')
+    expect(screen.queryByRole('link', { name: 'Sign in to begin' })).not.toBeInTheDocument()
+  })
+
   it.each(['https://evil.test', '//evil.test', '/\\evil.test', '/login', '/projects\nhttps://evil.test'])('rejects unsafe return path %s', value => expect(safeReturnTo(value)).toBe('/projects'))
   it('only constructs explicit trusted portal roots and never transfers query strings or credentials', () => {
     expect(portalLoginUrl('https://research.example.org')).toBe('https://research.example.org/#/login')

@@ -1,0 +1,45 @@
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/barlow-semi-condensed-latin-600.woff2') format('woff2');
+}
+
+body {
+  margin: 0;
+  color: #1c2b3a;
+  background: #fff;
+  font: 1rem/1.65 system-ui, sans-serif;
+}
+
+.static-entry {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(1.25rem, 5vw, 5rem);
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 5vw, 5rem);
+}
+
+.static-entry h1 {
+  margin: .65em 0 .25em;
+  font: 600 clamp(2.5rem, 6vw, 5.5rem)/1 'Barlow Semi Condensed', system-ui, sans-serif;
+}
+
+.static-entry p { max-width: 36ch; }
+.static-entry img { display: block; width: 100%; height: auto; }
+.static-entry .static-entry-logo { width: 8rem; }
+.static-entry figure { margin: 0; }
+.static-entry figcaption { padding-block: .75rem; color: #4d6174; font-size: .8125rem; }
+
+@media (max-width: 680px) {
+  .static-entry { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-color-scheme: dark) {
+  body { color: #fff; background: #1c2b3a; }
+  .static-entry figcaption { color: #e5ebf0; }
+  .static-entry-logo { filter: brightness(0) invert(1); }
+}

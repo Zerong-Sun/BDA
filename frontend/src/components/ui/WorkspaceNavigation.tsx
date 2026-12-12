@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { CaretDownIcon } from '@phosphor-icons/react'
+import { CaretDownIcon, ListIcon } from '@phosphor-icons/react'
 import { APP_ROUTES, PRIMARY_ROUTES, routeLabel, workbenchGroups } from '../../lib/nav/routes'
 import { useI18n } from '../../lib/i18n'
 import { useProjectContext } from '../../lib/hooks/useProjectContext'
@@ -56,10 +56,10 @@ export function WorkspaceNavigation() {
         <DropdownMenu>
           <DropdownMenuTrigger
             ref={menuTrigger}
-            render={<Button type="button" variant="ghost" className="w-full justify-between" />}
+            render={<Button type="button" variant="ghost" className="workspace-page-switcher w-full justify-between" />}
             aria-label={zh ? '切换页面' : 'Switch page'}
           >
-            <span>{current ? label(current.key) : (zh ? '切换页面' : 'Switch page')}</span>
+            <span className="workspace-page-switcher-label"><ListIcon aria-hidden="true" />{current ? label(current.key) : (zh ? '切换页面' : 'Switch page')}</span>
             <CaretDownIcon aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-72" finalFocus={menuTrigger}>

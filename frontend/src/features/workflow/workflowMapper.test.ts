@@ -102,6 +102,18 @@ describe('workflowMapper', () => {
     expect(nodes[0]?.data.label).toBe('Candidate AlphaFold2')
     expect(nodes[0]?.data.description).toBe('Validated confidence results.')
     expect(footerFromMetrics(node)).toBe('316 folded · 76.64 mean pLDDT')
+    expect(footerFromMetrics(apiNode({
+      parameters: {
+        card_summary: 'iPTM ≥ 0.80 · 三种子最佳 Cα RMSD < 3 Å · 温度 0.2',
+        metrics: { scored: 139 },
+      },
+    }))).toBe('iPTM ≥ 0.80 · 三种子最佳 Cα RMSD < 3 Å · 温度 0.2')
+    expect(footerFromMetrics(apiNode({
+      parameters: {
+        card_summary: '   ',
+        metrics: { scored: 12 },
+      },
+    }))).toBe('12 scored')
   })
 
   it('gives the receptor-conditioned stages their own icon and resource class', () => {

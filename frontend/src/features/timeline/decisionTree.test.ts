@@ -80,6 +80,18 @@ describe('buildDecisionTree', () => {
     expect(flattenGoalNodes(tree.roots).map((node) => node.depth)).toEqual([0, 1, 2])
   })
 
+  it('counts a record once when it is linked to both a parent and a child goal', () => {
+    const tree = buildDecisionTree(
+      [
+        goal('root', null, [['timeline_entry', 'shared']]),
+        goal('child', 'root', [['timeline_entry', 'shared'], ['timeline_entry', 'result']]),
+      ],
+      [entry('shared'), entry('result', { entry_type: 'result' })],
+    )
+
+    expect(subtreeDecisionCount(tree.roots[0])).toBe(2)
+  })
+
   it('folds a superseded decision into its replacement instead of listing both', () => {
     const older = entry('d108', { occurred_at: '2026-08-01T00:00:00Z' })
     const newer = entry('d109', { occurred_at: '2026-08-09T00:00:00Z', supersedes_id: 'd108' })
@@ -129,5 +141,62 @@ describe('buildDecisionTree', () => {
       ],
     )
     expect(tree.roots[0].decisions.map((node) => node.entry.id)).toEqual(['early', 'late'])
+  })
+})
+
+describe('decision-tree review priority', () => {
+  it('surfaces explicitly pending decisions and unattached plans once each, newest first', () => {
+    const pending = entry('pending-decision', { tags: ['待审核'] })
+    const plan = entry('bot-plan', {
+      entry_type: 'plan',
+      tags: ['copilot', 'pending_review'],
+      occurred_at: '2026-08-04T09:00:00Z',
+    })
+    const tree = buildDecisionTree(
+      [
+        goal('root', null, [['timeline_entry', pending.id]]),
+        goal('child', 'root', [['timeline_entry', pending.id]]),
+      ],
+      [
+        pending,
+        plan,
+        entry('old-unfilled'),
+        entry('settled', { tags: ['待审核'], outcome: 'supported' }),
+        entry('result', { entry_type: 'result', tags: ['pending_review'] }),
+      ],
+    )
+
+    expect(tree.priority.map(({ entry: record }) => record.id)).toEqual([plan.id, pending.id])
+  })
+
+  it('uses unfiltered history to resolve a trigger and suppress a replaced pending decision', () => {
+    const trigger = entry('trigger', { entry_type: 'result' })
+    const current = entry('current', { tags: ['pending_review'], caused_by_id: trigger.id })
+    const older = entry('older', { tags: ['pending_review'] })
+    const replacement = entry('replacement', { outcome: 'supported', supersedes_id: older.id })
+    const filteredOut = entry('filtered-out', { tags: ['待审核'] })
+    const tree = buildDecisionTree(
+      [goal('root', null, [['timeline_entry', older.id]])],
+      [older, current],
+      [trigger, older, current, replacement, filteredOut],
+    )
+
+    expect(tree.priority.map(({ entry: record }) => record.id)).toEqual([current.id])
+    expect(tree.priority[0].cause).toEqual(trigger)
+    expect(tree.roots[0].decisions).toEqual([])
+  })
+
+  it('ignores a foreign project record when resolving causes, replacements, and goal links', () => {
+    const foreign = entry('foreign', { project_id: 'p2', supersedes_id: 'current', outcome: 'supported' })
+    const current = entry('current', { tags: ['pending_review'], caused_by_id: foreign.id })
+    const tree = buildDecisionTree(
+      [goal('root', null, [['timeline_entry', foreign.id], ['timeline_entry', current.id]])],
+      [current, foreign],
+      [current, foreign],
+    )
+
+    expect(tree.priority.map(({ entry: record }) => record.id)).toEqual([current.id])
+    expect(tree.priority[0].cause).toBeUndefined()
+    expect(tree.roots[0].decisions.map(({ entry: record }) => record.id)).toEqual([current.id])
   })
 })

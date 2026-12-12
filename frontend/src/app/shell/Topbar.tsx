@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router'
-import { DotsThreeIcon, PulseIcon, FoldersIcon, ChatCircleIcon, FlaskIcon, GearIcon } from '@phosphor-icons/react'
+import { DotsThreeIcon, PulseIcon, FoldersIcon, ChatCircleIcon, GearIcon } from '@phosphor-icons/react'
 import { useI18n } from '../../lib/i18n'
 import { CommandPalette } from './CommandPalette'
 import { useProjectContext } from '../../lib/hooks/useProjectContext'
@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select'
+import '../../styles/brand-workbench.css'
 
 export function Topbar() {
   const navigate = useNavigate()
@@ -40,7 +41,7 @@ export function Topbar() {
   return (
     <>
       <div className="sticky top-0 z-40">
-      <header className="science-topbar flex flex-wrap items-center gap-2 border-b border-border-soft bg-bg-app/95 px-4 py-2.5 backdrop-blur sm:flex-nowrap lg:gap-3 lg:px-6">
+      <header className="science-topbar flex flex-wrap items-center gap-2 border-b border-border-soft px-4 py-2.5 sm:flex-nowrap lg:gap-3 lg:px-6">
         <NavLink
           to={`/projects${projectQuery}`}
           className="science-brand shrink-0 text-sm font-semibold text-text-primary"
@@ -54,8 +55,7 @@ export function Topbar() {
         <div className="order-3 flex min-w-0 basis-full items-center gap-2 sm:order-none sm:basis-auto sm:flex-1">
           {visibleProjects.length > 0 ? (
             <div className="group flex min-w-0 flex-1 max-w-md items-center gap-2" data-tour-id="project-selector">
-              <FlaskIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="hidden shrink-0 text-fine font-semibold uppercase tracking-wide text-text-muted sm:inline">
+              <span className="workspace-project-label hidden shrink-0 sm:inline">
                 {t.common.project}
               </span>
               <Select
@@ -63,7 +63,7 @@ export function Topbar() {
                 items={visibleProjects.map((project) => ({ value: project.id, label: projectText(project, 'name', language) }))}
                 onValueChange={(value) => setProjectId(value ?? '')}
               >
-                <SelectTrigger aria-label={t.common.selectProject} title={activeProject ? projectText(activeProject, 'name', language) : t.common.selectProject} className="h-10! min-w-0 w-full text-sm!">
+                <SelectTrigger aria-label={t.common.selectProject} title={activeProject ? projectText(activeProject, 'name', language) : t.common.selectProject} className="min-w-0 w-full">
                   <SelectValue className="min-w-0" placeholder={t.common.selectProject}>
                     {activeProject ? <span className="truncate">{projectText(activeProject, 'name', language)}</span> : null}
                   </SelectValue>

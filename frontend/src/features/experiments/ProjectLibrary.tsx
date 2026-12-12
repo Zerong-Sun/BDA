@@ -4,7 +4,6 @@ import { Link } from 'react-router'
 import { ArrowUpRight, Books, Cube, Quotes, Plus, CircleNotch, MagnifyingGlass, Trash, DotsThree, Gear } from '@phosphor-icons/react'
 import { Alert, AlertAction, AlertDescription } from '@/components/reui/alert'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu'
-import { AppFrame } from '@/components/ui/AppFrame'
 import { ApiState } from '../../components/ui/ApiState'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -52,14 +51,17 @@ function formatProjectType(projectType: string) {
 function ProjectLibrarySkeleton() {
   const { t } = useI18n()
   return (
-    <div className="project-list" aria-label={t.projectLibrary.loading}>
-      {Array.from({ length: 3 }).map((_, index) => (
-        <AppFrame key={index} panelClassName="grid gap-3 p-4">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-6 w-3/4" />
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-8 w-40" />
-        </AppFrame>
+    <div className="project-list" role="status" aria-label={t.projectLibrary.loading}>
+      {[0, 1, 2].map((index) => (
+        <div key={index} className="project-row" aria-hidden="true">
+          <div className="grid gap-3">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-7 w-3/4 max-w-sm" />
+            <Skeleton className="h-4 w-full max-w-lg" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+          <Skeleton className="h-11 w-24" />
+        </div>
       ))}
     </div>
   )
@@ -151,32 +153,33 @@ export function ProjectLibrary({ onCreate, onToggleIntro, introOpen, onManage, p
   }, [visibleProjects])
 
   return (
-    <section className="project-library mb-6">
+    <section className="project-library mb-6" aria-labelledby="project-library-title">
       <div className="project-library-heading">
-        <div>
-          <h2>{t.projectLibrary.title}<span className="project-library-count">{visibleProjects.length}</span></h2>
-          <p className="mt-1 text-sm text-text-secondary">{t.projectLibrary.subtitle}</p>
+        <div className="project-library-title">
+          <h2 id="project-library-title">{t.projectLibrary.title}</h2>
+          {!projectsLoading && !projectsError ? <span className="project-library-count">{visibleProjects.length}</span> : null}
         </div>
-        <div className="project-library-actions"><Button type="button" variant="ghost" onClick={onToggleIntro} aria-expanded={introOpen}>{t.experimentsExt.gettingStarted}</Button>
-        <Button type="button" className="science-primary" disabled={role === 'viewer' && !isPublicVisitor()} render={isPublicVisitor() ? <Link to="/account" /> : undefined} onClick={isPublicVisitor() ? undefined : onCreate}>
-          <Plus aria-hidden="true" />{isPublicVisitor() ? (language === 'zh' ? '在 Private 新建项目' : 'Create in Private') : t.common.newExperiment}
-        </Button>
-        {['admin', 'researcher'].includes(role) ? <Button type="button" variant="outline" disabled={packageSync.isPending} onClick={() => packageSync.mutate()}>{language === 'zh' ? '导入 / 更新示例研究' : 'Import / update example research'}</Button> : null}
+        <div className="project-library-actions">
+          <Button type="button" variant="ghost" onClick={onToggleIntro} aria-expanded={introOpen}>{t.experimentsExt.gettingStarted}</Button>
+          {['admin', 'researcher'].includes(role) ? <Button type="button" variant="outline" disabled={packageSync.isPending} onClick={() => packageSync.mutate()}>{language === 'zh' ? '导入 / 更新示例研究' : 'Import / update example research'}</Button> : null}
+          <Button type="button" className="science-primary" disabled={role === 'viewer' && !isPublicVisitor()} render={isPublicVisitor() ? <Link to="/account" /> : undefined} onClick={isPublicVisitor() ? undefined : onCreate}>
+            <Plus aria-hidden="true" />{isPublicVisitor() ? (language === 'zh' ? '在 Private 新建项目' : 'Create in Private') : t.common.newExperiment}
+          </Button>
         </div>
       </div>
 
       <div className="project-library-filters">
-        <label className="relative min-w-[12rem] flex-1">
-          <MagnifyingGlass className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-text-muted" />
+        <div className="project-library-search">
+          <MagnifyingGlass aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-text-muted" />
           <Input
             aria-label={t.projectLibrary.searchPlaceholder}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t.projectLibrary.searchPlaceholder}
-            className="w-full pl-8"
+            className="w-full pl-9"
           />
-        </label>
+        </div>
         <Select items={statusOptions.map((status) => ({ value: status, label: status === 'all' ? t.projectLibrary.filterAll : localizeStatusLabel(status, t.shared.status) }))} value={statusFilter} onValueChange={(value) => setStatusFilter(value ?? 'all')}>
           <SelectTrigger aria-label={t.projectLibrary.filterStatus}>
             <SelectValue />
@@ -228,35 +231,36 @@ export function ProjectLibrary({ onCreate, onToggleIntro, introOpen, onManage, p
           </Alert>
         ) : null}
         {visibleProjects.length === 0 ? (
-          <AppFrame className="border-dashed" panelClassName="p-6 text-sm text-text-secondary">
-            <h3 className="text-lg font-semibold text-text-primary">{t.projectLibrary.empty}</h3>
-            <p className="mt-2 max-w-2xl">{t.projectLibrary.emptyBody}</p>
-            <Button type="button" className="mt-4" disabled={role === 'viewer' && !isPublicVisitor()} render={isPublicVisitor() ? <Link to="/account" /> : undefined} onClick={isPublicVisitor() ? undefined : onCreate}>
+          <div className="project-library-empty">
+            <h3>{t.projectLibrary.empty}</h3>
+            <p>{t.projectLibrary.emptyBody}</p>
+            <Button type="button" className="science-primary" disabled={role === 'viewer' && !isPublicVisitor()} render={isPublicVisitor() ? <Link to="/account" /> : undefined} onClick={isPublicVisitor() ? undefined : onCreate}>
               {t.projectLibrary.createFirst}
             </Button>
-          </AppFrame>
+          </div>
         ) : filteredProjects.length === 0 ? (
-          <AppFrame className="border-dashed" panelClassName="p-6 text-sm text-text-secondary">
+          <div className="project-library-empty">
             <p>{t.projectLibrary.noResults}</p>
-            <Button type="button" variant="ghost" size="sm" className="mt-3" onClick={() => { setQuery(''); setStatusFilter('all') }}>
+            <Button type="button" variant="outline" onClick={() => { setQuery(''); setStatusFilter('all') }}>
               {t.projectLibrary.clearSearch}
             </Button>
-          </AppFrame>
+          </div>
         ) : (
           <div className="project-list">
-            {filteredProjects.map((project, index) => {
+            {filteredProjects.map((project) => {
               const isActive = project.id === projectId
               const isDeleting = projectDelete.deletingProjectId === project.id
               const summary = summaryByProject.get(project.id)
               const brief = projectBrief(project, language)
               const query = `?project=${encodeURIComponent(project.id)}`
+              const updatedAt = project.updated_at || project.created_at
               return <article key={project.id} className="project-row" data-active={isActive || undefined}>
-                <span className="project-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <div className="project-row-body">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="project-row-meta">
                     <span className="science-eyebrow">{formatProjectType(project.project_type)}</span>
                     <StatusPills status={project.status} />
                     {brief.source === 'public-package' ? <span className="project-source">{language === 'zh' ? '公开演示' : 'Public demo'}</span> : null}
+                    {isActive ? <span className="project-current">{t.projectLibrary.current}</span> : null}
                   </div>
                   <h3><Link to={`/research${query}&tab=goals&brief=1`}>{localizedProjectText(project, 'name')}</Link></h3>
                   <p className="project-row-objective">{brief.objective || (language === 'zh' ? '尚未定义目标，打开项目补充。' : 'Define the objective in the project brief.')}</p>
@@ -266,12 +270,12 @@ export function ProjectLibrary({ onCreate, onToggleIntro, introOpen, onManage, p
                       <Link to={`/research${query}&tab=structures`}><Cube aria-hidden="true" />{format(t.projectLibrary.pdbCount, { count: summary.structure_count })}</Link>
                       <Link to={`/research${query}&tab=evidence`}><Quotes aria-hidden="true" />{format(t.projectLibrary.claimsCount, { count: summary.finding_count })}</Link>
                     </> : <span>{language === 'zh' ? '资料统计待加载' : 'Material counts unavailable'}</span>}
-                    <span className="project-updated">{language === 'zh' ? '更新于 ' : 'Updated '}{new Date(project.updated_at || project.created_at).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US')}</span>
+                    <span className="project-updated">{language === 'zh' ? '更新于 ' : 'Updated '}<time dateTime={updatedAt}>{new Date(updatedAt).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US')}</time></span>
                   </div>
                 </div>
                 <div className="project-row-actions">
-                  <Button type="button" render={<Link to={`/research${query}&tab=goals&brief=1`} />}>{t.projectLibrary.open}<ArrowUpRight aria-hidden="true" /></Button>
-                  <Button type="button" variant="outline" render={<Link to={`/bots${query}`} />}>{language === 'zh' ? '研究团队' : 'Research team'}</Button>
+                  <Button type="button" variant="outline" render={<Link to={`/research${query}&tab=goals&brief=1`} />}>{t.projectLibrary.open}<ArrowUpRight aria-hidden="true" /></Button>
+                  <Button type="button" variant="ghost" render={<Link to={`/bots${query}`} />}>{language === 'zh' ? '研究团队' : 'Research team'}</Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger className="project-row-menu-trigger" render={<Button type="button" variant="ghost" size="icon" />} aria-label={`${language === 'zh' ? '更多操作' : 'More actions'} · ${localizedProjectText(project, 'name')}`}><DotsThree aria-hidden="true" /></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">

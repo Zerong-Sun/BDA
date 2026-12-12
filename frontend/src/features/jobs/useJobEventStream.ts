@@ -18,8 +18,8 @@ import { streamServerEvents } from '../../lib/api/sse'
  * queries and the data is re-read through the ordinary SDK, so there is one
  * shape of job data in the app and a malformed frame cannot poison it.
  *
- * **Polling stays underneath.** `CLAUDE.md` puts it plainly - polling is the
- * floor and a dropped stream is not an error. The caller uses the returned flag
+ * **Polling stays underneath.** A dropped stream leaves polling active.
+ * The caller uses the returned flag
  * to slow its timer while a stream is connected, not to switch it off.
  *
  * **The number of connections is capped.** A run with forty parallel jobs would

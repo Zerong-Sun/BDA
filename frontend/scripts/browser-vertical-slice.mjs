@@ -1416,8 +1416,17 @@ async function exerciseRouteInteractions(page, testCase, diagnostics) {
   } else if (testCase.routeId === 'research') {
     await exerciseResearchGrids(page, diagnostics)
   } else if (testCase.routeId === 'guide') {
+    if (testCase.viewportId === 'mobile') {
+      const stepPicker = page.locator('.guide-progress-mobile').getByRole('combobox')
+      await expectVisible(stepPicker, 'mobile Guide step picker')
+      await stepPicker.click()
+      await page.getByRole('option').last().click()
+      const lastStep = await page.locator('.guide-station').last().getAttribute('data-step')
+      await page.waitForFunction((step) => document.activeElement?.closest('.guide-station')?.getAttribute('data-step') === step, lastStep)
+      diagnostics.interactions.guideStepPicker = 'selected last station and focused its heading'
+    }
     diagnostics.interactions.guideDisclosure =
-      await exerciseDisclosure(page, '.guide-page', 'Guide FAQ')
+      await exerciseDisclosure(page, '.guide-faq', 'Guide FAQ')
     const guideDialogs = page.getByRole('dialog')
     if ((await guideDialogs.count()) !== 0) {
       throw new Error('Guide unexpectedly exposes a dialog; its stations and FAQ are inline/disclosure-only.')
@@ -1716,9 +1725,8 @@ async function navigateCase(page, testCase, caseDirectory) {
   }
   await expectVisible(page.locator(ROUTE_SURFACES[testCase.routeId]).first(), `${testCase.routeId} route surface`)
   if (testCase.routeId === 'login') {
-    // The initial form precedes auth/config; wait for the intended private realm
-    // before auditing focus or submitting credentials, rather than that transient UI.
-    await expectVisible(page.locator('[data-tour-id="auth-page"]').getByText('Private', { exact: true }), 'private credential realm')
+    const realmLabel = testCase.language === 'zh' ? '私有工作区' : 'Private'
+    await expectVisible(page.locator('[data-tour-id="auth-page"]').getByText(realmLabel, { exact: true }), 'private credential realm')
     await expectVisible(page.locator('form #login-username'), 'private login username')
   }
   if (testCase.routeId === 'learning') {

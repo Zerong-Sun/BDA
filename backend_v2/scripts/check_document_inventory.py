@@ -223,6 +223,7 @@ def load_known_missing() -> set[str]:
 
 def main() -> int:
     markdown = sorted(DOCS_ROOT.rglob("*.md"))
+    root_guides = [REPO_ROOT / name for name in ("AGENTS.md", "CLAUDE.md")]
     errors: list[str] = []
     notices: list[str] = []
     edges: dict[Path, set[Path]] = {path.resolve(): set() for path in markdown}
@@ -232,11 +233,11 @@ def main() -> int:
     errors.extend(data_index_errors)
     known_missing = load_known_missing()
 
-    for path in markdown:
+    for path in [*markdown, *(guide for guide in root_guides if guide.is_file())]:
         text = path.read_text(encoding="utf-8")
         visible = markdown_lines_outside_fences(text)
         visible_text = "\n".join(visible)
-        kind = category(path)
+        kind = "root guide" if path in root_guides else category(path)
         h1_count = sum(line.startswith("# ") for line in visible)
         if kind == "active":
             if h1_count != 1:
@@ -262,11 +263,11 @@ def main() -> int:
             if resolved is None:
                 continue
             if resolved.exists():
-                if resolved.suffix.lower() == ".md" and resolved in edges:
+                if path.resolve() in edges and resolved in edges:
                     edges[path.resolve()].add(resolved)
                 continue
             message = f"{relative(path)}: broken link {target}"
-            if kind == "active":
+            if kind in {"active", "root guide"}:
                 errors.append(message)
             else:
                 notices.append(f"{kind}: {message}")

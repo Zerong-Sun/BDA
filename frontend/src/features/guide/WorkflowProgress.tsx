@@ -44,7 +44,7 @@ export function WorkflowProgress({
         className={
           isVertical
             ? 'gap-1'
-            : 'min-w-max items-center gap-2 rounded-full border border-accent-border bg-accent-bg px-3 py-2 backdrop-blur-sm'
+            : 'guide-progress-tabs min-w-max items-center gap-2'
         }
       >
         {stations.map((station, index) => (

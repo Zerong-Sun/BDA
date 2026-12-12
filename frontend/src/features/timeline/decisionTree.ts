@@ -21,6 +21,7 @@ import type { TimelineEntry } from '../../lib/schemas/timeline'
 
 export interface DecisionNode {
   entry: TimelineEntry
+  cause?: TimelineEntry
   /** Entries this one replaced. Shown collapsed - overturned reasoning is evidence. */
   superseded: TimelineEntry[]
 }
@@ -34,34 +35,58 @@ export interface GoalNode {
 
 export interface DecisionTree {
   roots: GoalNode[]
+  priority: DecisionNode[]
   /** Decisions attached to no goal. Not hidden: an unattached decision still binds the
    *  project, and burying it is how the tree drifts away from the record. */
   unattached: DecisionNode[]
 }
 
-function decisionNodes(entries: TimelineEntry[], byId: Map<string, TimelineEntry>): DecisionNode[] {
-  const superseded = new Map<string, TimelineEntry[]>()
-  for (const entry of entries) {
-    if (!entry.supersedes_id) continue
-    const list = superseded.get(entry.id) ?? []
-    const older = byId.get(entry.supersedes_id)
-    if (older) list.push(older)
-    superseded.set(entry.id, list)
+const REVIEW_TAGS = new Set(['pending_review', '待审核'])
+
+function needsReview(entry: TimelineEntry): boolean {
+  return (entry.entry_type === 'decision' || entry.entry_type === 'plan')
+    && entry.outcome === 'unspecified'
+    && entry.tags.some((tag) => REVIEW_TAGS.has(tag.trim().toLowerCase()))
+}
+
+function decisionNode(entry: TimelineEntry, byId: Map<string, TimelineEntry>): DecisionNode {
+  const related = (id: string | null) => {
+    const candidate = id ? byId.get(id) : undefined
+    return candidate?.project_id === entry.project_id && candidate.id !== entry.id ? candidate : undefined
   }
-  return entries.map((entry) => ({ entry, superseded: superseded.get(entry.id) ?? [] }))
+  const superseded: TimelineEntry[] = []
+  const seen = new Set<string>()
+  for (let older = related(entry.supersedes_id); older && !seen.has(older.id); older = related(older.supersedes_id)) {
+    superseded.push(older)
+    seen.add(older.id)
+  }
+  return { entry, cause: related(entry.caused_by_id), superseded }
+}
+
+function replacedEntries(entries: TimelineEntry[], byId: Map<string, TimelineEntry>) {
+  const replaced = new Set<string>()
+  for (const entry of entries) {
+    const older = entry.supersedes_id ? byId.get(entry.supersedes_id) : undefined
+    if (older && older.project_id === entry.project_id && older.id !== entry.id) replaced.add(older.id)
+  }
+  return replaced
 }
 
 /**
  * Build the tree. `goals` is the flat, parent-first list the API returns, each carrying
- * its own links; `entries` is the project's whole timeline.
+ * its own links. Filters narrow the branches, while direct relations and review status
+ * still use the full project timeline.
  */
-export function buildDecisionTree(goals: ResearchGoal[], entries: TimelineEntry[]): DecisionTree {
-  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+export function buildDecisionTree(goals: ResearchGoal[], entries: TimelineEntry[], allEntries = entries): DecisionTree {
+  const visibleById = new Map(entries.map((entry) => [entry.id, entry]))
+  const byId = new Map(allEntries.map((entry) => [entry.id, entry]))
   // An entry that some later entry replaced is shown folded into its replacement rather
   // than as a peer, so the tree reads as the current state with its history attached.
-  const replaced = new Set(
-    entries.map((entry) => entry.supersedes_id).filter((id): id is string => Boolean(id)),
-  )
+  const replaced = replacedEntries(allEntries, byId)
+  const priority = [...visibleById.values()]
+    .filter((entry) => needsReview(entry) && !replaced.has(entry.id))
+    .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || a.id.localeCompare(b.id))
+    .map((entry) => decisionNode(entry, byId))
 
   const nodes = new Map<string, GoalNode>()
   for (const goal of goals) nodes.set(goal.id, { goal, children: [], decisions: [], depth: 0 })
@@ -73,16 +98,16 @@ export function buildDecisionTree(goals: ResearchGoal[], entries: TimelineEntry[
     const linked: TimelineEntry[] = []
     for (const link of goal.links ?? []) {
       if (link.resource_type !== 'timeline_entry') continue
-      const entry = byId.get(link.resource_id)
+      const entry = visibleById.get(link.resource_id)
       // A link whose target is gone reads as a dangling reference rather than an error;
       // that is the trade the link table was designed around.
-      if (!entry) continue
+      if (!entry || entry.project_id !== goal.project_id) continue
       attached.add(entry.id)
       if (replaced.has(entry.id)) continue
       linked.push(entry)
     }
     linked.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
-    node.decisions = decisionNodes(linked, byId)
+    node.decisions = linked.map((entry) => decisionNode(entry, byId))
   }
 
   const roots: GoalNode[] = []
@@ -90,7 +115,7 @@ export function buildDecisionTree(goals: ResearchGoal[], entries: TimelineEntry[
     const node = nodes.get(goal.id)
     if (!node) continue
     const parent = goal.parent_id ? nodes.get(goal.parent_id) : undefined
-    if (parent) {
+    if (parent?.goal.project_id === goal.project_id) {
       node.depth = parent.depth + 1
       parent.children.push(node)
     } else {
@@ -105,7 +130,7 @@ export function buildDecisionTree(goals: ResearchGoal[], entries: TimelineEntry[
   )
   loose.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
 
-  return { roots, unattached: decisionNodes(loose, byId) }
+  return { roots, priority, unattached: loose.map((entry) => decisionNode(entry, byId)) }
 }
 
 /** Depth-first in reading order, so a flat renderer produces the same shape. */
@@ -113,7 +138,11 @@ export function flattenGoalNodes(nodes: GoalNode[]): GoalNode[] {
   return nodes.flatMap((node) => [node, ...flattenGoalNodes(node.children)])
 }
 
-/** How many decisions sit under a goal and everything below it. */
+/** Count the linked records once even when a branch and its parent cite the same one. */
 export function subtreeDecisionCount(node: GoalNode): number {
-  return node.decisions.length + node.children.reduce((sum, child) => sum + subtreeDecisionCount(child), 0)
+  const ids = new Set<string>()
+  for (const branch of flattenGoalNodes([node])) {
+    for (const record of branch.decisions) ids.add(record.entry.id)
+  }
+  return ids.size
 }

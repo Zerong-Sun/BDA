@@ -55,9 +55,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); window.location.hash = '' })
 
 describe('saved plan navigation', () => {
+  it('drops a foreign entry returned alongside the project timeline', async () => {
+    listAllTimeline.mockResolvedValue([
+      ENTRY,
+      { ...ENTRY, id: 'other', project_id: 'p2', title: 'Another project’s draft', outcome: 'unspecified', tags: ['pending_review'] },
+    ])
+    renderWithProviders(<ProjectTimeline projectId="p1" />)
+    expect(await screen.findByText('a recorded call')).toBeVisible()
+    expect(screen.queryByText('Another project’s draft')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Needs attention' })).not.toBeInTheDocument()
+  })
+
   it('finds a linked record after an earlier filter hid it, even without a view parameter', async () => {
     renderWithProviders(<ProjectTimeline projectId="p1" />)
-    fireEvent.click(await screen.findByRole('combobox', { name: 'All outcomes' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter records' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'All outcomes' }))
     const supported = await screen.findByRole('option', { name: 'Supported' })
     fireEvent.pointerDown(supported, { button: 0 })
     fireEvent.pointerUp(supported, { button: 0 })
@@ -82,6 +94,7 @@ describe('saved plan navigation', () => {
     const ui = renderWithProviders(<ProjectTimeline projectId="p1" />)
     fireEvent.click(await screen.findByRole('button', { name: 'New entry' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'First project draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter records' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'All outcomes' }))
     const supported = await screen.findByRole('option', { name: 'Supported' })
     fireEvent.pointerDown(supported, { button: 0 })
@@ -118,11 +131,16 @@ describe('saved plan navigation', () => {
 describe('the filter row', () => {
   it('recovers from a filter with no matching records without reloading', async () => {
     renderWithProviders(<ProjectTimeline projectId="p1" />)
-    fireEvent.click(await screen.findByRole('combobox', { name: 'All outcomes' }))
+    const toggle = await screen.findByRole('button', { name: 'Filter records' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('combobox', { name: 'All outcomes' })).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('combobox', { name: 'All outcomes' }))
     const supported = await screen.findByRole('option', { name: 'Supported' })
     fireEvent.pointerDown(supported, { button: 0 })
     fireEvent.pointerUp(supported, { button: 0 })
     fireEvent.click(supported)
+    expect(screen.getByRole('button', { name: 'Filter records (1)' })).toBeVisible()
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
     expect(await screen.findByText('a recorded call')).toBeVisible()
   })
@@ -132,6 +150,7 @@ describe('the filter row', () => {
     // unfiltered state used to display `__all__` in all four controls.
     renderWithProviders(<ProjectTimeline projectId="p1" />)
     await waitFor(() => expect(screen.getByText('a recorded call')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Filter records' }))
 
     expect(screen.queryByText('__all__')).not.toBeInTheDocument()
     expect(screen.queryByText('__nophase__')).not.toBeInTheDocument()

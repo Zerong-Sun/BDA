@@ -41,7 +41,7 @@ Planner 负责结构证据与方案，Analyst 负责仪器结果与归档，Audi
 
 ## 可复现的软件验证
 
-使用隔离测试库和仓库内合成数据，不需要私有数据、外部仪器或计算作业。按 [CLAUDE.md](../CLAUDE.md) 选择主 checkout 的 Python 环境，在仓库根目录执行：
+使用隔离测试库和仓库内合成数据，不需要私有数据、外部仪器或计算作业。按 [测试说明](../backend_v2/docs/testing.md) 选择主 checkout 的 Python 环境，在仓库根目录执行：
 
 ```bash
 BDA_PYTHON_BIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/backend_v2/.venv/bin"

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GuidePage } from '../../app/Guide'
 import { renderWithProviders } from '../../test/renderWithProviders'
@@ -53,6 +53,26 @@ describe('WorkflowMap stepper structure', () => {
       if (originalScroll) HTMLElement.prototype.scrollIntoView = originalScroll
       else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     }
+  })
+
+  it('lets the mobile picker jump to and focus the chosen station', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+    renderWithProviders(<GuidePage />)
+    const trigger = screen.getByRole('combobox', { name: 'Jump to a workflow step' })
+    fireEvent.click(trigger)
+    const option = await screen.findByRole('option', { name: /^Step 7 ·/ })
+    fireEvent.pointerDown(option, { button: 0 })
+    fireEvent.pointerUp(option, { button: 0 })
+    fireEvent.click(option)
+
+    const station = document.getElementById('guide-station-model-execution')!
+    const heading = within(station).getByRole('heading', { name: 'Model Execution' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(station).toHaveAttribute('aria-current', 'step')
+    expect(trigger).toHaveTextContent('Step 7 · Model Execution')
+    const jump = scroll.mock.contexts.indexOf(station)
+    expect(jump).toBeGreaterThanOrEqual(0)
+    expect(scroll.mock.calls[jump]).toEqual([{ behavior: 'auto', block: 'start' }])
   })
 
   it('shows useful step diagrams, keeps details optional, and returns to the same project', () => {

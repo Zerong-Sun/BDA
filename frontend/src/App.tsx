@@ -5,6 +5,7 @@ import { useI18n } from './lib/i18n'
 import { WorkspaceNavigation } from './components/ui/WorkspaceNavigation'
 import { Topbar } from './app/shell/Topbar'
 import { Button } from './components/ui/Button'
+import { BigoBioLogo } from './components/ui/BigoBioLogo'
 import { PipelineRail } from './components/ui/PipelineRail'
 import { Toast } from './components/ui/Toast'
 import { CopilotDrawer } from './app/shell/CopilotDrawer'
@@ -67,7 +68,10 @@ const ExtensionCenter = lazy(() => import('./features/registry/ExtensionCenter')
 
 function RouteFallback() {
   const { t } = useI18n()
-  return <div className="p-6 text-sm text-muted-foreground" role="status">{t.common.loading}</div>
+  return <div className="workspace-route-loading" role="status">
+    <BigoBioLogo />
+    <span>{t.common.loading}</span>
+  </div>
 }
 
 function AuthHandler() {
@@ -237,9 +241,9 @@ export default function App() {
 function WorkspaceNotFound() {
   const { language } = useI18n()
   const navigate = useNavigate()
-  return <section className="space-y-4 py-8">
-    <h1 className="text-2xl font-semibold">{language === 'zh' ? '页面不存在' : 'Page not found'}</h1>
-    <p className="text-muted-foreground">{language === 'zh' ? '链接可能已过期，请从项目或顶部导航继续。' : 'This link may be outdated. Continue from your projects or the navigation above.'}</p>
-    <Button type="button" variant="outline" onClick={() => navigate('/projects', { replace: true })}>{language === 'zh' ? '返回项目' : 'Back to projects'}</Button>
+  return <section className="workspace-not-found">
+    <h1>{language === 'zh' ? '页面不存在' : 'Page not found'}</h1>
+    <p>{language === 'zh' ? '链接可能已过期，请从项目或顶部导航继续。' : 'This link may be outdated. Continue from your projects or the navigation above.'}</p>
+    <Button type="button" className="science-primary" onClick={() => navigate('/projects', { replace: true })}>{language === 'zh' ? '返回项目' : 'Back to projects'}</Button>
   </section>
 }

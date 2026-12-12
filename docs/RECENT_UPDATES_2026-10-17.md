@@ -78,4 +78,4 @@ python scripts/check_public_data.py
 git diff --check
 ```
 
-解释器选择与完整代码验证命令见 [CLAUDE.md](../CLAUDE.md)。
+解释器选择与完整代码验证命令见 [测试说明](../backend_v2/docs/testing.md)。

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef } from 'react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getGuideWorkflowStations } from './guideWorkflowData'
 import { WorkflowPath } from './WorkflowPath'
 import { WorkflowProgress } from './WorkflowProgress'
@@ -13,9 +14,15 @@ interface WorkflowMapProps {
 export function WorkflowMap({ activeStep, onActiveStepChange }: WorkflowMapProps) {
   const { language } = useI18n()
   const stations = getGuideWorkflowStations(language)
+  const mobileLabelId = useId()
+  const mobileFocusTarget = useRef<HTMLHeadingElement | null>(null)
   const stationRefs = useRef<Map<number, HTMLElement>>(new Map())
   const onActiveStepChangeRef = useRef(onActiveStepChange)
   const observerRef = useRef<IntersectionObserver | null>(null)
+  const mobileOptions = stations.map(({ stepNumber, title }) => ({
+    value: stepNumber,
+    label: language === 'zh' ? `第 ${stepNumber} 步 · ${title}` : `Step ${stepNumber} · ${title}`,
+  }))
 
   useEffect(() => {
     onActiveStepChangeRef.current = onActiveStepChange
@@ -78,8 +85,7 @@ export function WorkflowMap({ activeStep, onActiveStepChange }: WorkflowMapProps
 
   return (
     <section className="guide-workflow-map relative" aria-label={language === 'zh' ? '工作流站点' : 'Workflow stations'}>
-      {/* Sticky progress — desktop, offset below the page header */}
-      <div className="sticky top-[4.5rem] z-30 mb-8 hidden justify-center md:flex">
+      <div className="guide-progress-bar hidden md:block">
         <WorkflowProgress
           activeStep={activeStep}
           onStepClick={scrollToStep}
@@ -88,59 +94,55 @@ export function WorkflowMap({ activeStep, onActiveStepChange }: WorkflowMapProps
         />
       </div>
 
-      <div className="relative">
-        {/* Isometric campus atmosphere */}
-        <div className="guide-campus-atmosphere pointer-events-none absolute inset-0 overflow-hidden rounded-3xl" aria-hidden="true">
-          <div className="guide-campus-grid absolute inset-0" />
-          <div className="guide-campus-mist absolute inset-0" />
+      <div className="guide-progress-mobile md:hidden">
+        <div className="guide-progress-mobile-label">
+          <span id={mobileLabelId}>{language === 'zh' ? '跳转到步骤' : 'Jump to a workflow step'}</span>
+          <span>{language === 'zh' ? `第 ${activeStep} 步，共 ${stations.length} 步` : `Step ${activeStep} of ${stations.length}`}</span>
         </div>
-
-        <div className="relative grid gap-0 md:grid-cols-[12rem_1fr] lg:grid-cols-[14rem_1fr]">
-          {/* Sticky progress — desktop sidebar */}
-          <aside className="sticky top-[8rem] z-20 hidden self-start md:block">
-            <WorkflowProgress
-              activeStep={activeStep}
-              onStepClick={scrollToStep}
-              orientation="vertical"
-              label={language === 'zh' ? '工作流步骤大纲' : 'Workflow steps outline'}
-            />
-          </aside>
-
-          {/* Mobile progress */}
-          <div className="mb-6 md:hidden">
-            <WorkflowPath totalSteps={stations.length} activeStep={activeStep} orientation="horizontal" />
-            <p className="mt-2 text-center text-xs text-text-muted">
-              {language === 'zh' ? `第 ${activeStep} 步，共 ${stations.length} 步` : `Step ${activeStep} of ${stations.length}`}
-            </p>
-          </div>
-
-          <div className="relative space-y-8 md:space-y-16 lg:space-y-20">
-            <WorkflowPath
-              totalSteps={stations.length}
-              activeStep={activeStep}
-              orientation="vertical"
-            />
-
-            {stations.map((station, index) => (
-              <WorkflowStation
-                key={station.id}
-                ref={(el) => setStationRef(station.stepNumber, el)}
-                station={station}
-                isActive={activeStep === station.stepNumber}
-                isPast={station.stepNumber < activeStep}
-                index={index}
-              />
+        <Select
+          items={mobileOptions}
+          value={activeStep}
+          modal={false}
+          onOpenChange={(open) => { if (open) mobileFocusTarget.current = null }}
+          onValueChange={(step) => {
+            if (step === null) return
+            mobileFocusTarget.current = stationRefs.current.get(step)?.querySelector('h3') ?? null
+            scrollToStep(step)
+          }}
+        >
+          <SelectTrigger aria-labelledby={mobileLabelId}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false} finalFocus={() => mobileFocusTarget.current ?? true}>
+            {mobileOptions.map(({ value, label }) => (
+              <SelectItem key={value} value={value} className="min-h-11 text-sm">{label}</SelectItem>
             ))}
-          </div>
-        </div>
+          </SelectContent>
+        </Select>
+        <WorkflowPath totalSteps={stations.length} activeStep={activeStep} />
       </div>
 
-      {/* Reduced-motion static notice */}
-      <p className="sr-only motion-reduce:not-sr-only mt-6 text-center text-xs text-text-muted">
-        {language === 'zh'
-          ? '已启用减少动态效果。工作流站点以静态布局显示。'
-          : 'Reduced motion is enabled. Workflow stations are shown in a static layout without scroll-driven animations.'}
-      </p>
+      <div className="guide-workflow-layout">
+        <aside className="guide-progress-outline hidden md:block">
+          <WorkflowProgress
+            activeStep={activeStep}
+            onStepClick={scrollToStep}
+            orientation="vertical"
+            label={language === 'zh' ? '工作流步骤大纲' : 'Workflow steps outline'}
+          />
+        </aside>
+
+        <div className="guide-stations">
+          {stations.map((station) => (
+            <WorkflowStation
+              key={station.id}
+              ref={(el) => setStationRef(station.stepNumber, el)}
+              station={station}
+              isActive={activeStep === station.stepNumber}
+            />
+          ))}
+        </div>
+      </div>
     </section>
   )
 }
